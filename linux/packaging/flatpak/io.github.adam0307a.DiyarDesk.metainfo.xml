@@ -60,6 +60,16 @@
   </screenshots>
 
   <releases>
+    <release version="0.5.9" date="2026-12-17">
+      <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.5.9</url>
+      <description>
+        <ul>
+          <li>Fixed GPU wallpaper transitions not playing when Eco Mode (lowMode) is enabled, and added configurable Transition Speed presets (0.45s to 2.4s, default 1.25s) in Settings, Theme Switcher (Ctrl+Alt+T), and live preview across all 8 languages</li>
+          <li>Enabled live Windows desktop icon orbiting around the central black hole in Interactive Solar System (solar-system) under native Rust + OpenGL 3.3 mode, plus the floating glass Pause Icons / Resume Icons desktop button that restores icon home positions on pause</li>
+          <li>Upgraded Caelestia Shell for Windows: fixed right-side Audio OSD flickering and auto-closing while dragging, added smooth drag and mouse-wheel volume sliders with live percent readouts, fixed virtual/VPN adapters masking Wi-Fi detection, and added a live Wi-Fi SSID/signal/band card to Utilities, Left Bar tooltip, and Network popout</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.8" date="2026-12-17">
       <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.5.8</url>
       <description>
