@@ -589,6 +589,14 @@ pub struct SolarSystemState {
     shockwaves: Vec<Shockwave>,
     cursor_sparks: Vec<CursorSpark>,
     fx_rng: Mulberry32,
+    host_sync_acc: f64,
+    sent_orbital_positions: bool,
+    last_move_sig: String,
+    pub orbit_paused: bool,
+    pub host_orbit_ui: bool,
+    pub host_lang: String,
+    pub work_insets: [f64; 4],
+    pub pause_btn_hover: bool,
 }
 
 impl Default for SolarSystemState {
@@ -620,6 +628,14 @@ impl Default for SolarSystemState {
             shockwaves: Vec::new(),
             cursor_sparks: Vec::new(),
             fx_rng: Mulberry32::new(0x534F_4C41),
+            host_sync_acc: 0.0,
+            sent_orbital_positions: false,
+            last_move_sig: String::new(),
+            orbit_paused: false,
+            host_orbit_ui: false,
+            host_lang: "en".to_string(),
+            work_insets: [0.0, 0.0, 0.0, 48.0],
+            pause_btn_hover: false,
         };
         s.build_star_field();
         s.build_asteroids();
@@ -881,6 +897,132 @@ impl SolarSystemState {
         self.reconcile_icons(icons, names);
     }
 
+    pub fn reset_host_orbit_sync(&mut self) {
+        self.host_sync_acc = 0.0;
+        self.sent_orbital_positions = false;
+        self.last_move_sig.clear();
+        self.orbit_paused = false;
+        self.pause_btn_hover = false;
+    }
+
+    pub fn set_host_caps(&mut self, orbit_ui: bool, lang: &str, work_insets_css: [f64; 4]) {
+        self.host_orbit_ui = orbit_ui;
+        if !lang.trim().is_empty() {
+            self.host_lang = lang.trim().to_ascii_lowercase();
+        }
+        self.work_insets = work_insets_css;
+        if !orbit_ui {
+            self.orbit_paused = false;
+            self.pause_btn_hover = false;
+        }
+    }
+
+    pub fn orbit_pause_label(&self) -> &'static str {
+        if self.host_lang.starts_with("tr") {
+            if self.orbit_paused { "İkonları Devam Ettir" } else { "İkonları Duraklat" }
+        } else if self.host_lang.starts_with("zh") {
+            if self.orbit_paused { "恢复图标" } else { "暂停图标" }
+        } else {
+            if self.orbit_paused { "Resume Icons" } else { "Pause Icons" }
+        }
+    }
+
+    pub fn orbit_pause_button_rect(&self) -> Option<Rect> {
+        let has_active = self.systems.iter().any(|s| s.state != SysState::Removing);
+        let can_show = self.host_orbit_ui
+            && self.params.adaptive
+            && self.params.icon_orbit_mode == 0
+            && self.params.global_orbit_speed > 0.001
+            && has_active;
+        if !can_show {
+            return None;
+        }
+        let w = if self.host_lang.starts_with("tr") {
+            if self.orbit_paused { 176.0 } else { 154.0 }
+        } else if self.host_lang.starts_with("zh") {
+            112.0
+        } else if self.orbit_paused {
+            142.0
+        } else {
+            132.0
+        };
+        let h = 36.0;
+        let right = self.work_insets[2].max(0.0) + 18.0;
+        let bottom = self.work_insets[3].max(0.0) + 18.0;
+        let x = (self.w - right - w).max(12.0);
+        let y = (self.h - bottom - h).max(12.0);
+        Some(Rect { x: x as f32, y: y as f32, w: w as f32, h: h as f32 })
+    }
+
+    pub fn poll_move_icons_json(&mut self, dt_raw: f32, dpi_scale: f32) -> Option<String> {
+        let has_active = self.systems.iter().any(|s| s.state != SysState::Removing);
+        let should_orbit = self.params.adaptive
+            && self.params.icon_orbit_mode == 0
+            && self.params.global_orbit_speed > 0.001
+            && has_active
+            && !self.orbit_paused;
+        if !should_orbit {
+            if self.sent_orbital_positions {
+                self.sent_orbital_positions = false;
+                self.last_move_sig.clear();
+                self.host_sync_acc = 0.0;
+                return Some(r#"{"t":"moveIcons","reset":true,"icons":[]}"#.to_string());
+            }
+            return None;
+        }
+
+        self.host_sync_acc += clamp_f64(dt_raw as f64, 0.0, 0.12);
+        let sync_interval = if self.low_mode { 0.06 } else { 0.04 };
+        if self.sent_orbital_positions && self.host_sync_acc < sync_interval {
+            return None;
+        }
+        self.host_sync_acc = 0.0;
+        self.sent_orbital_positions = true;
+
+        let dpr = (dpi_scale as f64).max(0.5);
+        let mut payload: Vec<Value> = Vec::with_capacity(self.systems.len());
+        let mut sig = String::with_capacity(self.systems.len() * 16);
+
+        for (i, sys) in self.systems.iter().enumerate() {
+            if sys.state == SysState::Removing {
+                continue;
+            }
+            let idx = if sys.raw_index >= 0 { sys.raw_index } else { i as i32 };
+            let px = (sys.current_x * dpr).round() as i32;
+            let py = (sys.current_y * dpr).round() as i32;
+            use std::fmt::Write;
+            let _ = write!(sig, "{idx}:{px},{py};");
+            if let Some(nm) = sys.id.strip_prefix("id:") {
+                payload.push(serde_json::json!({
+                    "index": idx,
+                    "x": px,
+                    "y": py,
+                    "name": nm
+                }));
+            } else {
+                payload.push(serde_json::json!({
+                    "index": idx,
+                    "x": px,
+                    "y": py
+                }));
+            }
+        }
+
+        if payload.is_empty() {
+            if self.sent_orbital_positions {
+                self.sent_orbital_positions = false;
+                self.last_move_sig.clear();
+                return Some(r#"{"t":"moveIcons","reset":true,"icons":[]}"#.to_string());
+            }
+            return None;
+        }
+        if sig == self.last_move_sig {
+            return None;
+        }
+        self.last_move_sig = sig;
+        Some(serde_json::json!({ "t": "moveIcons", "icons": payload }).to_string())
+    }
+
     fn reconcile_icons(&mut self, icons: &[Rect], names: &[String]) {
         struct ParsedIcon {
             raw_index: i32,
@@ -1034,6 +1176,36 @@ impl SolarSystemState {
     }
 
     pub fn handle_mouse(&mut self, kind: i32, x: f32, y: f32) -> bool {
+        if let Some(btn_r) = self.orbit_pause_button_rect() {
+            let inside = btn_r.contains(x, y);
+            match kind {
+                0 => {
+                    self.pause_btn_hover = inside;
+                    if inside {
+                        return true;
+                    }
+                }
+                1 => {
+                    if inside {
+                        self.orbit_paused = !self.orbit_paused;
+                        self.pointer_down = false;
+                        return true;
+                    }
+                }
+                2 => {
+                    if inside {
+                        self.pointer_down = false;
+                        return true;
+                    }
+                }
+                3 => {
+                    self.pause_btn_hover = false;
+                }
+                _ => {}
+            }
+        } else if kind == 3 || kind == 0 {
+            self.pause_btn_hover = false;
+        }
         let fx = x as f64;
         let fy = y as f64;
         match kind {
@@ -1195,7 +1367,7 @@ impl SolarSystemState {
         let lerp_alpha = 1.0 - (-8.5 * dt).exp();
         let core_x = self.w * 0.5;
         let core_y = self.h * 0.5;
-        let is_orbit = self.params.icon_orbit_mode == 0 && self.params.global_orbit_speed > 0.001;
+        let is_orbit = self.params.icon_orbit_mode == 0 && self.params.global_orbit_speed > 0.001 && !self.orbit_paused;
         let margin = 54.0;
         let min_x = margin;
         let max_x = (self.w - margin).max(min_x);
@@ -3312,5 +3484,68 @@ mod tests {
                 assert_eq!(data[(y * sz + (sz - 1)) * 4 + 3], 0);
             }
         }
+    }
+
+    #[test]
+    fn orbital_move_icons_event_emits_and_resets() {
+        let mut st = SolarSystemState::default();
+        st.resize(1920.0, 1080.0);
+        let icons = vec![
+            Rect { x: 100.0, y: 120.0, w: 76.0, h: 76.0 },
+            Rect { x: 420.0, y: 260.0, w: 76.0, h: 76.0 },
+        ];
+        let names = vec!["Alpha".to_string(), "Beta".to_string()];
+        st.set_icons(&icons, &names, true);
+
+        st.step(0.05);
+        let ev1 = st.poll_move_icons_json(0.05, 1.5).expect("expected initial moveIcons");
+        let v1: Value = serde_json::from_str(&ev1).unwrap();
+        assert_eq!(v1["t"], "moveIcons");
+        let arr1 = v1["icons"].as_array().unwrap();
+        assert_eq!(arr1.len(), 2);
+        assert_eq!(arr1[0]["name"], "Alpha");
+        let x1 = arr1[0]["x"].as_i64().unwrap();
+        let y1 = arr1[0]["y"].as_i64().unwrap();
+
+        // Advance enough time for orbit + sync cadence and confirm icon coordinates moved.
+        for _ in 0..8 {
+            st.step(0.05);
+        }
+        let ev2 = st.poll_move_icons_json(0.08, 1.5).expect("expected updated moveIcons");
+        let v2: Value = serde_json::from_str(&ev2).unwrap();
+        let arr2 = v2["icons"].as_array().unwrap();
+        let x2 = arr2[0]["x"].as_i64().unwrap();
+        let y2 = arr2[0]["y"].as_i64().unwrap();
+        assert!(x1 != x2 || y1 != y2, "expected orbital coordinates to advance: ({x1},{y1}) vs ({x2},{y2})");
+
+        // Switching to Anchor emits a single reset:true event, then None.
+        let mut p = st.params;
+        p.icon_orbit_mode = 1;
+        st.sync_params(p);
+        let reset_ev = st.poll_move_icons_json(0.05, 1.5).expect("expected reset moveIcons");
+        let rv: Value = serde_json::from_str(&reset_ev).unwrap();
+        assert_eq!(rv["t"], "moveIcons");
+        assert_eq!(rv["reset"], true);
+        assert!(st.poll_move_icons_json(0.05, 1.5).is_none());
+
+        // Interactive orbit pause button toggles & resets Windows icons back to home positions.
+        p.icon_orbit_mode = 0;
+        st.sync_params(p);
+        st.set_host_caps(true, "tr", [0.0, 0.0, 0.0, 48.0]);
+        let btn = st.orbit_pause_button_rect().expect("expected pause button rect");
+        assert_eq!(st.orbit_pause_label(), "İkonları Duraklat");
+        st.step(0.05);
+        assert!(st.poll_move_icons_json(0.05, 1.5).is_some());
+        let clicked = st.handle_mouse(1, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+        assert!(clicked);
+        assert!(st.orbit_paused);
+        assert_eq!(st.orbit_pause_label(), "İkonları Devam Ettir");
+        let pause_reset = st.poll_move_icons_json(0.0, 1.5).expect("expected pause reset moveIcons");
+        let pv: Value = serde_json::from_str(&pause_reset).unwrap();
+        assert_eq!(pv["reset"], true);
+        let resumed_click = st.handle_mouse(1, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+        assert!(resumed_click);
+        assert!(!st.orbit_paused);
+        assert!(st.poll_move_icons_json(0.05, 1.5).is_some());
     }
 }

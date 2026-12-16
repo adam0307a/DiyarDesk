@@ -128,8 +128,8 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         dashboard = new CaelestiaDashboardDrawer(this);
         launcher = new CaelestiaLauncherDrawer(this, appIndexer);
         session = new CaelestiaSessionDrawer(this);
-        osd = new CaelestiaOsdDrawer(audio, brightness);
-        utilities = new CaelestiaUtilitiesDrawer(this, audio);
+        osd = new CaelestiaOsdDrawer(audio, brightness, OnOsdUserInteract);
+        utilities = new CaelestiaUtilitiesDrawer(this, audio, perf);
         barPopout = new CaelestiaBarPopout(audio, fgTracker, CloseAllDrawers, ShowToast);
 
         BuildVisualTree();
@@ -153,9 +153,15 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         telemTimer.Tick += OnTelemTick;
         telemTimer.Start();
 
-        osdHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+        osdHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2400) };
         osdHideTimer.Tick += delegate
         {
+            if (activeDrawer == "osd" && osd.IsInteracting)
+            {
+                osdHideTimer.Stop();
+                osdHideTimer.Start();
+                return;
+            }
             osdHideTimer.Stop();
             if (activeDrawer == "osd") CloseAllDrawers();
         };
@@ -662,9 +668,31 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         }
     }
 
+    void OnOsdUserInteract()
+    {
+        float sv; bool sm;
+        if (audio.GetSpeaker(out sv, out sm)) { prevSpkVol = sv; prevSpkMute = sm; }
+        float mv; bool mm;
+        if (audio.GetMic(out mv, out mm)) { prevMicVol = mv; prevMicMute = mm; }
+        if (activeDrawer == "osd")
+        {
+            osdHideTimer.Stop();
+            osdHideTimer.Start();
+        }
+    }
+
     void ShowOsd()
     {
-        if (activeDrawer == "launcher" || activeDrawer == "dashboard" || activeDrawer == "session") return;
+        if (activeDrawer == "launcher" || activeDrawer == "dashboard" || activeDrawer == "session"
+            || activeDrawer == "popout" || activeDrawer == "utilities")
+            return;
+        if (activeDrawer == "osd")
+        {
+            osd.RefreshValues();
+            osdHideTimer.Stop();
+            osdHideTimer.Start();
+            return;
+        }
         OpenDrawer("osd");
     }
 
@@ -1000,6 +1028,17 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         netIconBtn.Child = CaelestiaIcons.MakeIcon(
             perf.IsWifi ? "wifi" : "ethernet",
             CaelestiaPalette.Brush(perf.NetConnected ? pal.Secondary : pal.Outline), 17);
+        if (!perf.NetConnected)
+            netIconBtn.ToolTip = "Network: Offline";
+        else if (perf.IsWifi)
+        {
+            string tip = "Wi-Fi: " + (!string.IsNullOrEmpty(perf.WifiSsid) ? perf.WifiSsid : perf.NetAdapter);
+            if (perf.WifiSignalPct > 0) tip += " · " + perf.WifiSignalPct + "%";
+            if (!string.IsNullOrEmpty(perf.WifiBand)) tip += " (" + perf.WifiBand + ")";
+            netIconBtn.ToolTip = tip;
+        }
+        else
+            netIconBtn.ToolTip = "Ethernet: " + perf.NetAdapter + (string.IsNullOrEmpty(perf.NetIp) ? "" : (" (" + perf.NetIp + ")"));
 
         battIconBtn.Visibility = perf.HasBattery ? Visibility.Visible : Visibility.Collapsed;
         if (perf.HasBattery)

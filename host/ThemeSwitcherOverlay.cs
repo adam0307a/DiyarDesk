@@ -702,6 +702,24 @@ sealed class ThemeSwitcherOverlay : Form
         StartAnimLoop();
     }
 
+    void CycleTransitionSpeed(int delta)
+    {
+        double[] durs = Settings.ValidTransitionDurations;
+        double cur = host.GetTransitionDuration();
+        int idx = 0;
+        double best = double.MaxValue;
+        for (int i = 0; i < durs.Length; i++)
+        {
+            double diff = Math.Abs(durs[i] - cur);
+            if (diff < best) { best = diff; idx = i; }
+        }
+        int next = ((idx + delta) % durs.Length + durs.Length) % durs.Length;
+        host.SetTransitionDurationFromUi(durs[next]);
+        transitionFlashUntilUtc = DateTime.UtcNow.AddMilliseconds(900);
+        RenderAndPresent();
+        StartAnimLoop();
+    }
+
     List<string[]> BuildCategoryTabs()
     {
         bool hasCustom = false;
@@ -870,7 +888,7 @@ sealed class ThemeSwitcherOverlay : Form
                     g.DrawString(leftText, fCardTitle, br, leftX + 16f * s, topY + 3f * s);
             }
 
-            // Right: swww Transition Style Pill
+            // Right: swww Transition Style + Speed Pills
             string trLabel = "✦ " + TransitionDisplayName(host.GetTransitionStyle());
             SizeF trSz = g.MeasureString(trLabel, fPill);
             float trW = trSz.Width + 22f * s;
@@ -888,6 +906,22 @@ sealed class ThemeSwitcherOverlay : Form
                 g.DrawString(trLabel, fPill, tbTxt, trRect, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
             hitRegions.Add(new HitRegion { Rect = trRect, Kind = "trans", Index = 0 });
 
+            string spdLabel = "⏱ " + host.GetTransitionDuration().ToString("0.##", CultureInfo.InvariantCulture) + "s";
+            SizeF spdSz = g.MeasureString(spdLabel, fPill);
+            float spdW = spdSz.Width + 18f * s;
+            RectangleF spdRect = new RectangleF(trRect.Left - 6f * s - spdW, topY, spdW, pillH);
+            bool spdHover = hoveredKind == "transSpeed";
+            using (var sp = RoundedRectPath(spdRect, pillH * 0.5f))
+            using (var sb = new SolidBrush(trFlash ? Color.FromArgb(90, accent) : (spdHover ? Color.FromArgb(62, 255, 255, 255) : Color.FromArgb(26, 255, 255, 255))))
+            using (var sPen = new Pen(trFlash ? accent : Color.FromArgb(65, 255, 255, 255), 1f * s))
+            {
+                g.FillPath(sb, sp);
+                g.DrawPath(sPen, sp);
+            }
+            using (var sbTxt = new SolidBrush(Color.FromArgb(230, 238, 248)))
+                g.DrawString(spdLabel, fPill, sbTxt, spdRect, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+            hitRegions.Add(new HitRegion { Rect = spdRect, Kind = "transSpeed", Index = 0 });
+
             // Center: Category Pills (only in interactive mode or when dock is wide enough)
             var tabs = BuildCategoryTabs();
             float tabsTotalW = 0f;
@@ -899,7 +933,7 @@ sealed class ThemeSwitcherOverlay : Form
                 tabsTotalW += w + (i > 0 ? 5f * s : 0f);
             }
             float availCatLeft = leftX + Math.Max(155f * s, leftSz.Width + 28f * s);
-            float availCatRight = trRect.Left - 12f * s;
+            float availCatRight = spdRect.Left - 12f * s;
             if (availCatRight - availCatLeft >= tabsTotalW)
             {
                 float cx = availCatLeft + ((availCatRight - availCatLeft) - tabsTotalW) * 0.5f;
@@ -1300,6 +1334,10 @@ sealed class ThemeSwitcherOverlay : Form
         else if (hr.Kind == "trans")
         {
             CycleTransition(1);
+        }
+        else if (hr.Kind == "transSpeed")
+        {
+            CycleTransitionSpeed(1);
         }
         else if (hr.Kind == "clearSearch")
         {

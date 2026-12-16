@@ -40,7 +40,7 @@ class NativeSettingsForm : Form
     Label welcomeTitleLbl, welcomeBodyLbl, welcomeIconStatusLbl, welcomeRecLabel;
     TextBox searchBox;
     CheckBox chkRustGl, chkCaelestiaShell, chkCaelestiaHideTaskbar, chkCaelestiaWinKey, chkLowMode, chkDisableAutoPause, chkFocusRules, chkIconIslands, chkSystemBridge, chkSolarSync, chkWindowAware, chkAutostart, chkAdaptive;
-    ComboBox cmbLang, cmbDisplay, cmbPlaylist, cmbTransition, cmbCaelestiaScheme, cmbCaelestiaWsHotkey;
+    ComboBox cmbLang, cmbDisplay, cmbPlaylist, cmbTransition, cmbTransitionSpeed, cmbCaelestiaScheme, cmbCaelestiaWsHotkey;
     const string CaelestiaCardId = "__caelestia-shell__";
     static readonly string[] CaelestiaSchemeIds = { "caelestia", "catppuccin", "tokyonight", "nord", "gruvbox", "emerald", "light", "dynamic" };
     static readonly string[] CaelestiaSchemeLabels = { "Caelestia Rose", "Catppuccin Mocha", "Tokyo Night", "Nord Frost", "Gruvbox Dark", "Emerald Forest", "Caelestia Light", "Dynamic Wallpaper" };
@@ -405,6 +405,14 @@ class NativeSettingsForm : Form
                 host.SetTransitionStyleFromUi(Settings.ValidTransitions[cmbTransition.SelectedIndex]);
         };
 
+        cmbTransitionSpeed = MakeCombo(S(145));
+        cmbTransitionSpeed.SelectedIndexChanged += delegate
+        {
+            if (suppressEvents) return;
+            if (cmbTransitionSpeed.SelectedIndex >= 0 && cmbTransitionSpeed.SelectedIndex < Settings.ValidTransitionDurations.Length)
+                host.SetTransitionDurationFromUi(Settings.ValidTransitionDurations[cmbTransitionSpeed.SelectedIndex]);
+        };
+
         cmbLang = MakeCombo(S(165));
         cmbLang.SelectedIndexChanged += delegate
         {
@@ -531,6 +539,7 @@ class NativeSettingsForm : Form
         topControlsFlow.Controls.Add(cmbDisplay);
         topControlsFlow.Controls.Add(cmbPlaylist);
         topControlsFlow.Controls.Add(cmbTransition);
+        topControlsFlow.Controls.Add(cmbTransitionSpeed);
         topControlsFlow.Controls.Add(cmbLang);
         topControlsFlow.Controls.Add(chkSolarSync);
         topControlsFlow.Controls.Add(chkWindowAware);
@@ -1321,6 +1330,19 @@ class NativeSettingsForm : Form
                 tip.SetToolTip(cmbTransition, I18n.Ui("transitionTitle"));
             }
 
+            if (cmbTransitionSpeed != null)
+            {
+                cmbTransitionSpeed.Items.Clear();
+                cmbTransitionSpeed.Items.AddRange(new object[] {
+                    I18n.Ui("transitionSpeedFast"),
+                    I18n.Ui("transitionSpeedNormal"),
+                    I18n.Ui("transitionSpeedSmooth"),
+                    I18n.Ui("transitionSpeedSlow"),
+                    I18n.Ui("transitionSpeedCinematic")
+                });
+                tip.SetToolTip(cmbTransitionSpeed, I18n.Ui("transitionSpeedTitle"));
+            }
+
             cmbLang.Items.Clear();
             cmbLang.Items.Add(I18n.LangDisplayName("auto"));
             for (int i = 0; i < I18n.Supported.Length; i++)
@@ -1538,6 +1560,19 @@ class NativeSettingsForm : Form
                 int tIdx = Array.IndexOf(Settings.ValidTransitions, Settings.TransitionStyle);
                 if (tIdx < 0) tIdx = 0;
                 if (tIdx < cmbTransition.Items.Count) cmbTransition.SelectedIndex = tIdx;
+            }
+
+            if (cmbTransitionSpeed != null)
+            {
+                double curDur = Settings.TransitionDuration;
+                int sIdx = 0;
+                double bestDiff = double.MaxValue;
+                for (int i = 0; i < Settings.ValidTransitionDurations.Length; i++)
+                {
+                    double diff = Math.Abs(Settings.ValidTransitionDurations[i] - curDur);
+                    if (diff < bestDiff) { bestDiff = diff; sIdx = i; }
+                }
+                if (sIdx < cmbTransitionSpeed.Items.Count) cmbTransitionSpeed.SelectedIndex = sIdx;
             }
 
             int lIdx = 0;
@@ -2519,7 +2554,18 @@ class NativeSettingsForm : Form
         string tid = Settings.Theme ?? "papercut";
         previewGl.SetLowMode(Settings.LowMode);
         previewGl.PostJson(Json.Stringify(Json.Obj("t", "lowMode", "v", Settings.LowMode)));
-        previewGl.PostJson(Json.Stringify(Json.Obj("t", "theme", "id", tid)));
+        string trKind = Settings.TransitionStyle ?? "grow";
+        previewGl.PostJson(Json.Stringify(Json.Obj(
+            "t", "theme",
+            "id", tid,
+            "transition", Json.Obj(
+                "kind", trKind,
+                "duration", Settings.TransitionDuration,
+                "angle", 30.0,
+                "dir", 1,
+                "origin", new object[] { 0.5, 0.5 }
+            )
+        )));
         string customGlMsg = CustomThemes.BuildCustomGlMessage(tid);
         if (!string.IsNullOrEmpty(customGlMsg)) previewGl.PostJson(customGlMsg);
         previewGl.PostJson(EnvironmentHelper.BuildSolarMessage(Settings.SolarSync));

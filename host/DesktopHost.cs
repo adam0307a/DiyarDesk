@@ -464,7 +464,15 @@ static class Settings
     public static string LastWebViewTheme = "";
     public static bool IconIslands = false;
     public static string TransitionStyle = "grow";
+    public static double TransitionDuration = 1.25;
+    public static readonly double[] ValidTransitionDurations = { 0.45, 0.85, 1.25, 1.80, 2.40 };
     public static readonly string[] ValidTransitions = { "grow", "wipe", "wave", "outer", "center", "fade", "random", "none" };
+
+    public static double ClampTransitionDuration(double sec)
+    {
+        if (double.IsNaN(sec) || double.IsInfinity(sec)) return 1.25;
+        return Math.Max(0.20, Math.Min(2.50, sec));
+    }
     public static bool CaelestiaShell = false;
     public static string CaelestiaScheme = "caelestia";
     public static bool CaelestiaAppBar = false;
@@ -560,6 +568,10 @@ static class Settings
                 string ts = ((string)v).Trim().ToLowerInvariant();
                 if (Array.IndexOf(ValidTransitions, ts) >= 0) TransitionStyle = ts;
             }
+            if (root.TryGetValue("transitionDuration", out v) && v != null)
+            {
+                try { TransitionDuration = ClampTransitionDuration(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+            }
             if (root.TryGetValue("caelestiaShell", out v) && v is bool) CaelestiaShell = (bool)v;
             if (root.TryGetValue("caelestiaScheme", out v) && v is string && !string.IsNullOrEmpty((string)v)) CaelestiaScheme = ((string)v).Trim().ToLowerInvariant();
             if (root.TryGetValue("caelestiaAppBar", out v) && v is bool) CaelestiaAppBar = (bool)v;
@@ -604,6 +616,7 @@ static class Settings
                 "lastWebViewTheme", LastWebViewTheme,
                 "iconIslands", IconIslands,
                 "transitionStyle", TransitionStyle,
+                "transitionDuration", TransitionDuration,
                 "caelestiaShell", CaelestiaShell,
                 "caelestiaScheme", CaelestiaScheme,
                 "caelestiaAppBar", CaelestiaAppBar,
@@ -1661,6 +1674,7 @@ class HostContext : ApplicationContext
                 "playlistEnabled", Settings.PlaylistEnabled,
                 "playlistIntervalMin", Settings.PlaylistIntervalMin,
                 "transitionStyle", Settings.TransitionStyle,
+                "transitionDuration", Settings.TransitionDuration,
                 "caelestiaShell", Settings.CaelestiaShell,
                 "caelestiaScheme", Settings.CaelestiaScheme,
                 "message", "theme=" + Settings.Theme + " rustOpenGl=" + Settings.RustOpenGl + " ownWebView2=" + wvCount + " nativeSettings=" + (nativeSettingsWin != null && !nativeSettingsWin.IsDisposed));
@@ -1705,7 +1719,7 @@ class HostContext : ApplicationContext
         }
         if (cmd == "transition")
         {
-            object stObj;
+            object stObj, durObj;
             string st = req.TryGetValue("style", out stObj) ? (stObj as string ?? "status").Trim().ToLowerInvariant() : "status";
             if (st != "status")
             {
@@ -1713,7 +1727,12 @@ class HostContext : ApplicationContext
                     return Json.Obj("ok", false, "error", "unknown transition style: " + st);
                 SetTransitionStyle(st);
             }
-            return Json.Obj("ok", true, "transitionStyle", Settings.TransitionStyle, "message", "transition=" + Settings.TransitionStyle);
+            if (req.TryGetValue("duration", out durObj) && durObj != null)
+            {
+                try { SetTransitionDuration(Convert.ToDouble(durObj, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+            }
+            return Json.Obj("ok", true, "transitionStyle", Settings.TransitionStyle, "transitionDuration", Settings.TransitionDuration,
+                "message", "transition=" + Settings.TransitionStyle + " (" + Settings.TransitionDuration.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "s)");
         }
         if (cmd == "setwp")
         {
@@ -2208,9 +2227,19 @@ class HostContext : ApplicationContext
         return Settings.TransitionStyle;
     }
 
+    public double GetTransitionDuration()
+    {
+        return Settings.TransitionDuration;
+    }
+
     public void SetTransitionStyleFromUi(string style)
     {
         SetTransitionStyle(style);
+    }
+
+    public void SetTransitionDurationFromUi(double sec)
+    {
+        SetTransitionDuration(sec);
     }
 
     void SetTransitionStyle(string style)
@@ -2223,6 +2252,17 @@ class HostContext : ApplicationContext
         if (themeSwitcher != null && !themeSwitcher.IsDisposed)
             themeSwitcher.NotifyTransitionStyleChanged();
         Log.Write("Tema geçiş efekti: " + clean);
+    }
+
+    void SetTransitionDuration(double sec)
+    {
+        double clean = Settings.ClampTransitionDuration(sec);
+        Settings.TransitionDuration = clean;
+        SaveSoon();
+        SyncNativeSettingsGlobals();
+        if (themeSwitcher != null && !themeSwitcher.IsDisposed)
+            themeSwitcher.NotifyTransitionStyleChanged();
+        Log.Write("Tema geçiş süresi: " + clean.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "s");
     }
 
     List<string> SwitcherThemeIds()
@@ -4723,19 +4763,36 @@ class WallpaperForm : Form
     {
         if (glHost == null || !glHost.IsRunning) return;
         string tid = !string.IsNullOrEmpty(themeId) ? themeId : (Settings.Theme ?? "material-impulse-gl");
+        bool isSolar = string.Equals(tid, "solar-system", StringComparison.OrdinalIgnoreCase);
+        allowMoveIcons = isSolar && (targetScreen == null || targetScreen.Primary || spanAll);
+        if (!allowMoveIcons) reader.ResetOrbitalPositions();
+        Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+        int wLeft = Math.Max(0, wa.Left - screen.Left);
+        int wTop = Math.Max(0, wa.Top - screen.Top);
+        int wRight = Math.Max(0, screen.Right - wa.Right);
+        int wBottom = Math.Max(0, screen.Bottom - wa.Bottom);
+        glHost.PostJson(Json.Stringify(Json.Obj(
+            "t", "hostCaps",
+            "moveIcons", allowMoveIcons,
+            "orbitUi", allowMoveIcons,
+            "lang", I18n.Code,
+            "workInsets", new object[] { wLeft, wTop, wRight, wBottom }
+        )));
         glHost.SetLowMode(lowMode);
         glHost.PostJson(Json.Stringify(Json.Obj("t", "lowMode", "v", lowMode)));
-        string trKind = lowMode ? "none" : (Settings.TransitionStyle ?? "grow");
+        string trKind = Settings.TransitionStyle ?? "grow";
         glHost.PostJson(Json.Stringify(Json.Obj(
-            "t", "transition",
-            "kind", trKind,
-            "duration", 0.72,
-            "angle", 30.0,
-            "dir", pendingTransitionDir,
-            "origin", new object[] { 0.5, 0.5 }
+            "t", "theme",
+            "id", tid,
+            "transition", Json.Obj(
+                "kind", trKind,
+                "duration", Settings.TransitionDuration,
+                "angle", 30.0,
+                "dir", pendingTransitionDir,
+                "origin", new object[] { 0.5, 0.5 }
+            )
         )));
         pendingTransitionDir = 0;
-        glHost.PostJson(Json.Stringify(Json.Obj("t", "theme", "id", tid)));
         string customGlMsg = CustomThemes.BuildCustomGlMessage(tid);
         if (!string.IsNullOrEmpty(customGlMsg)) glHost.PostJson(customGlMsg);
         glHost.PostJson(EnvironmentHelper.BuildSolarMessage(Settings.SolarSync));
@@ -5030,15 +5087,17 @@ class WallpaperForm : Form
         {
             var spec = arr[i] as Dictionary<string, object>;
             if (spec == null) continue;
-            object idxObj, xObj, yObj;
+            object idxObj, xObj, yObj, nameObj;
             if (!spec.TryGetValue("index", out idxObj) || !spec.TryGetValue("x", out xObj) || !spec.TryGetValue("y", out yObj)) continue;
+            string nm = spec.TryGetValue("name", out nameObj) ? nameObj as string : null;
             try
             {
                 targets.Add(new MoveIconTarget
                 {
                     Index = Convert.ToInt32(idxObj),
                     X = Convert.ToInt32(xObj),
-                    Y = Convert.ToInt32(yObj)
+                    Y = Convert.ToInt32(yObj),
+                    Name = nm
                 });
             }
             catch { }
@@ -6633,6 +6692,7 @@ struct DesktopIcon
 struct MoveIconTarget
 {
     public int Index, X, Y;
+    public string Name;
 }
 
 struct HomeIconInfo
@@ -6866,8 +6926,22 @@ class IconReader : IDisposable
             for (int i = 0; i < targets.Count; i++)
             {
                 MoveIconTarget t = targets[i];
-                if (t.Index < 0 || t.Index >= homeIcons.Count) continue;
-                HomeIconInfo home = homeIcons[t.Index];
+                int idx = t.Index;
+                if (!string.IsNullOrEmpty(t.Name) &&
+                    (idx < 0 || idx >= homeIcons.Count || !string.Equals(homeIcons[idx].Name, t.Name, StringComparison.Ordinal)))
+                {
+                    idx = -1;
+                    for (int hIdx = 0; hIdx < homeIcons.Count; hIdx++)
+                    {
+                        if (string.Equals(homeIcons[hIdx].Name, t.Name, StringComparison.Ordinal))
+                        {
+                            idx = hIdx;
+                            break;
+                        }
+                    }
+                }
+                if (idx < 0 || idx >= homeIcons.Count) continue;
+                HomeIconInfo home = homeIcons[idx];
                 int w = Math.Max(48, home.Rect.Right - home.Rect.Left);
                 int h = Math.Max(48, home.Rect.Bottom - home.Rect.Top);
                 int halfW = w / 2, halfH = h / 2;
@@ -6891,7 +6965,7 @@ class IconReader : IDisposable
                 pt.Y = (targetScreenY - origin.Y) - centerOffsetY;
 
                 Native.POINT prev;
-                if (lastMovedPts.TryGetValue(t.Index, out prev) && prev.X == pt.X && prev.Y == pt.Y) continue;
+                if (lastMovedPts.TryGetValue(idx, out prev) && prev.X == pt.X && prev.Y == pt.Y) continue;
 
                 IntPtr n, res;
                 if (!Native.WriteProcessMemory(proc, mem, ref pt, 8, out n))
@@ -6901,8 +6975,8 @@ class IconReader : IDisposable
                     Close();
                     return;
                 }
-                Native.SendMessageTimeout(listView, LvmSetItemPosition32, new IntPtr(t.Index), mem, 0x0002, 40, out res);
-                lastMovedPts[t.Index] = pt;
+                Native.SendMessageTimeout(listView, LvmSetItemPosition32, new IntPtr(idx), mem, 0x0002, 40, out res);
+                lastMovedPts[idx] = pt;
             }
         }
     }

@@ -677,15 +677,14 @@ impl Renderer {
     pub unsafe fn render(&mut self, gl: &GlFns, st: &mut AppState) {
         let pending = std::mem::take(&mut st.transition_pending);
         if pending {
-            if st.low_mode
-                || st.transition_cfg.kind == TransitionKind::None
+            if st.transition_cfg.kind == TransitionKind::None
                 || self.active_theme_id.is_empty()
                 || self.active_theme_id == st.theme_id
             {
                 st.prev_theme_id.clear();
                 st.prev_raw_params.clear();
                 st.prev_custom_gl = None;
-                if st.low_mode || st.transition_cfg.kind == TransitionKind::None {
+                if st.transition_cfg.kind == TransitionKind::None {
                     self.transition.cancel(gl);
                 }
             } else {
@@ -741,7 +740,7 @@ impl Renderer {
         if self.transition.is_active() {
             let pw = st.width_px.max(64);
             let ph = st.height_px.max(64);
-            if st.low_mode || !self.transition.dims_match(pw, ph) {
+            if !self.transition.dims_match(pw, ph) {
                 self.transition.cancel(gl);
                 self.render_active_theme(gl, st);
             } else {
@@ -768,6 +767,56 @@ impl Renderer {
 
         st.transition_active = self.transition.is_active();
         self.draw_audio_pulse_overlay(gl, st);
+    }
+
+    unsafe fn draw_solar_orbit_pause_button(&mut self, gl: &GlFns, st: &AppState) {
+        let Some(r) = st.solar_system.orbit_pause_button_rect() else {
+            return;
+        };
+        let pw = st.width_px.max(64);
+        let ph = st.height_px.max(64);
+        let css_w = st.css_w();
+        let css_h = st.css_h();
+        let paused = st.solar_system.orbit_paused;
+        let hov = st.solar_system.pause_btn_hover;
+
+        let bg = if paused {
+            if hov { [0.141, 0.220, 0.298, 0.94] } else { [0.075, 0.102, 0.157, 0.88] }
+        } else if hov {
+            [0.106, 0.149, 0.220, 0.92]
+        } else {
+            [0.051, 0.078, 0.129, 0.84]
+        };
+        let border = if paused { [1.0, 0.824, 0.490, 0.68] } else { [0.608, 0.776, 1.0, 0.50] };
+        let glyph_col = if paused { [1.0, 0.847, 0.541, 1.0] } else { [0.624, 0.816, 1.0, 1.0] };
+        let text_col = [0.933, 0.957, 1.0, 1.0];
+
+        (gl.BindFramebuffer)(GL_FRAMEBUFFER, 0);
+        (gl.Viewport)(0, 0, pw, ph);
+        (gl.Disable)(GL_SCISSOR_TEST);
+        (gl.Disable)(GL_DEPTH_TEST);
+        (gl.Enable)(GL_BLEND);
+        (gl.BlendFuncSeparate)(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+
+        self.draw_ui_prim(gl, css_w, css_h, 1, r, bg, border, [0.0; 4], [r.h * 0.5, 1.2, 0.0, 0.0], self.art_tex);
+        let icon_r = Rect { x: r.x + 12.0, y: r.y + (r.h - 14.0) * 0.5, w: 14.0, h: 14.0 };
+        self.draw_icon(gl, css_w, css_h, if paused { 0.0 } else { 1.0 }, icon_r, glyph_col, 0.0, self.art_tex);
+
+        self.text.begin();
+        self.text.push(
+            gl,
+            st.solar_system.orbit_pause_label(),
+            r.x + 32.0,
+            r.y + r.h * 0.5 + 4.5,
+            12.0,
+            st.dpi_scale,
+            true,
+            text_col,
+            0,
+            Some(r.w - 40.0),
+        );
+        self.text.flush(gl, css_w, css_h);
+        (gl.Disable)(GL_BLEND);
     }
 
     unsafe fn draw_audio_pulse_overlay(&self, gl: &GlFns, st: &AppState) {
@@ -1084,6 +1133,7 @@ impl Renderer {
             }
             if let Some(ssr) = self.solar_system_renderer.as_mut() {
                 ssr.render(gl, st);
+                self.draw_solar_orbit_pause_button(gl, st);
                 return;
             }
         }

@@ -1364,27 +1364,34 @@ sealed class CaelestiaOsdDrawer : Border
 {
     readonly WinAudioController audio;
     readonly WinBrightnessController brightness;
+    readonly Action onUserInteract;
     CaelestiaPalette pal;
 
+    readonly TextBlock lblSpkPct = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) };
     readonly Border spkTrack = new Border { Width = 32, Height = 152, CornerRadius = new CornerRadius(16), ClipToBounds = true, Cursor = Cursors.Hand };
     readonly Border spkFill = new Border { VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(14) };
     readonly Border spkIconWrap = new Border { Width = 32, Height = 26, Cursor = Cursors.Hand, Margin = new Thickness(0, 6, 0, 0) };
 
+    readonly TextBlock lblMicPct = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) };
     readonly Border micTrack = new Border { Width = 32, Height = 152, CornerRadius = new CornerRadius(16), ClipToBounds = true, Cursor = Cursors.Hand };
     readonly Border micFill = new Border { VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(14) };
     readonly Border micIconWrap = new Border { Width = 32, Height = 26, Cursor = Cursors.Hand, Margin = new Thickness(0, 6, 0, 0) };
 
     readonly StackPanel briCol = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(10, 0, 0, 0) };
+    readonly TextBlock lblBriPct = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) };
     readonly Border briTrack = new Border { Width = 32, Height = 152, CornerRadius = new CornerRadius(16), ClipToBounds = true, Cursor = Cursors.Hand };
     readonly Border briFill = new Border { VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(14) };
     readonly Border briIconWrap = new Border { Width = 32, Height = 26, Margin = new Thickness(0, 6, 0, 0) };
 
     bool dragSpk, dragMic, dragBri;
 
-    public CaelestiaOsdDrawer(WinAudioController audio, WinBrightnessController brightness)
+    public bool IsInteracting { get { return dragSpk || dragMic || dragBri || IsMouseOver; } }
+
+    public CaelestiaOsdDrawer(WinAudioController audio, WinBrightnessController brightness, Action onUserInteract)
     {
         this.audio = audio;
         this.brightness = brightness;
+        this.onUserInteract = onUserInteract;
         this.pal = CaelestiaPalette.GetById("caelestia", System.Drawing.Color.Empty);
 
         Padding = new Thickness(14);
@@ -1396,90 +1403,165 @@ sealed class CaelestiaOsdDrawer : Border
         briTrack.Child = briFill;
 
         var spkCol = new StackPanel { Orientation = Orientation.Vertical };
-        spkCol.Children.Add(spkTrack); spkCol.Children.Add(spkIconWrap);
+        spkCol.Children.Add(lblSpkPct); spkCol.Children.Add(spkTrack); spkCol.Children.Add(spkIconWrap);
 
         var micCol = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(10, 0, 0, 0) };
-        micCol.Children.Add(micTrack); micCol.Children.Add(micIconWrap);
+        micCol.Children.Add(lblMicPct); micCol.Children.Add(micTrack); micCol.Children.Add(micIconWrap);
 
-        briCol.Children.Add(briTrack); briCol.Children.Add(briIconWrap);
+        briCol.Children.Add(lblBriPct); briCol.Children.Add(briTrack); briCol.Children.Add(briIconWrap);
         briCol.Visibility = brightness.Supported ? Visibility.Visible : Visibility.Collapsed;
 
         row.Children.Add(spkCol); row.Children.Add(micCol); row.Children.Add(briCol);
         Child = row;
 
-        WireVerticalDrag(spkTrack, delegate(bool d) { dragSpk = d; }, delegate(float v) { audio.SetSpeakerVolume(v); RefreshValues(); });
-        WireVerticalDrag(micTrack, delegate(bool d) { dragMic = d; }, delegate(float v) { audio.SetMicVolume(v); RefreshValues(); });
-        WireVerticalDrag(briTrack, delegate(bool d) { dragBri = d; }, delegate(float v) { brightness.SetBrightness((int)Math.Round(v * 100f)); RefreshValues(); });
+        MouseEnter += delegate { if (onUserInteract != null) onUserInteract(); };
+        MouseMove += delegate { if (onUserInteract != null) onUserInteract(); };
 
-        spkIconWrap.MouseLeftButtonDown += delegate
+        WireVerticalDrag(spkTrack, delegate(bool d) { dragSpk = d; }, delegate(float v)
         {
+            audio.SetSpeakerVolume(v);
+            UpdateSpeakerVisual(v, false);
+            if (onUserInteract != null) onUserInteract();
+        }, delegate
+        {
+            float cur = 0.5f; bool cm = false;
+            audio.GetSpeaker(out cur, out cm);
+            return cur;
+        });
+        WireVerticalDrag(micTrack, delegate(bool d) { dragMic = d; }, delegate(float v)
+        {
+            audio.SetMicVolume(v);
+            UpdateMicVisual(v, false);
+            if (onUserInteract != null) onUserInteract();
+        }, delegate
+        {
+            float cur = 0.5f; bool cm = false;
+            audio.GetMic(out cur, out cm);
+            return cur;
+        });
+        WireVerticalDrag(briTrack, delegate(bool d) { dragBri = d; }, delegate(float v)
+        {
+            int bv = (int)Math.Round(v * 100f);
+            brightness.SetBrightness(bv);
+            UpdateBriVisual(bv);
+            if (onUserInteract != null) onUserInteract();
+        }, delegate
+        {
+            return brightness.GetBrightness() / 100f;
+        });
+
+        spkIconWrap.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
             float v; bool m;
-            if (audio.GetSpeaker(out v, out m)) audio.SetSpeakerMuted(!m);
-            RefreshValues();
+            if (audio.GetSpeaker(out v, out m))
+            {
+                audio.SetSpeakerMuted(!m);
+                UpdateSpeakerVisual(v, !m);
+            }
+            if (onUserInteract != null) onUserInteract();
         };
-        micIconWrap.MouseLeftButtonDown += delegate
+        micIconWrap.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
         {
+            e.Handled = true;
             float v; bool m;
-            if (audio.GetMic(out v, out m)) audio.SetMicMuted(!m);
-            RefreshValues();
+            if (audio.GetMic(out v, out m))
+            {
+                audio.SetMicMuted(!m);
+                UpdateMicVisual(v, !m);
+            }
+            if (onUserInteract != null) onUserInteract();
         };
 
         ApplyPalette(pal);
         RefreshValues();
     }
 
-    static void WireVerticalDrag(Border track, Action<bool> setDrag, Action<float> onVal)
+    static void WireVerticalDrag(Border track, Action<bool> setDrag, Action<float> onVal, Func<float> getCurrent)
     {
         Action<MouseEventArgs> applyPt = delegate(MouseEventArgs e)
         {
-            double h = Math.Max(1.0, track.ActualHeight);
+            double h = track.ActualHeight > 1.0 ? track.ActualHeight : 152.0;
             double y = e.GetPosition(track).Y;
             float val = (float)Math.Max(0.0, Math.Min(1.0, 1.0 - (y / h)));
             onVal(val);
         };
         track.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
         {
-            setDrag(true); track.CaptureMouse(); applyPt(e);
+            e.Handled = true;
+            setDrag(true);
+            track.CaptureMouse();
+            applyPt(e);
         };
         track.MouseMove += delegate(object s, MouseEventArgs e)
         {
-            if (track.IsMouseCaptured) applyPt(e);
+            if (track.IsMouseCaptured)
+            {
+                e.Handled = true;
+                applyPt(e);
+            }
         };
-        track.MouseLeftButtonUp += delegate
+        track.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
         {
-            setDrag(false); if (track.IsMouseCaptured) track.ReleaseMouseCapture();
+            e.Handled = true;
+            setDrag(false);
+            if (track.IsMouseCaptured) track.ReleaseMouseCapture();
         };
+        track.LostMouseCapture += delegate
+        {
+            setDrag(false);
+        };
+        track.MouseWheel += delegate(object s, MouseWheelEventArgs e)
+        {
+            e.Handled = true;
+            float cur = getCurrent != null ? getCurrent() : 0.5f;
+            float next = (float)Math.Max(0.0, Math.Min(1.0, cur + (e.Delta > 0 ? 0.05f : -0.05f)));
+            onVal(next);
+        };
+    }
+
+    void UpdateSpeakerVisual(float sv, bool sm)
+    {
+        double h = spkTrack.ActualHeight > 1.0 ? spkTrack.ActualHeight : 152.0;
+        spkFill.Height = Math.Max(8, (sm ? 0f : sv) * h);
+        lblSpkPct.Text = sm ? "Mute" : (((int)Math.Round(sv * 100f)) + "%");
+        spkIconWrap.Child = CaelestiaIcons.MakeIcon(sm || sv < 0.01f ? "volume_mute" : (sv < 0.45f ? "volume_low" : "volume_high"),
+            CaelestiaPalette.Brush(sm ? pal.Error : pal.OnSurface), 18);
+    }
+
+    void UpdateMicVisual(float mv, bool mm)
+    {
+        double h = micTrack.ActualHeight > 1.0 ? micTrack.ActualHeight : 152.0;
+        micFill.Height = Math.Max(8, (mm ? 0f : mv) * h);
+        lblMicPct.Text = mm ? "Mute" : (((int)Math.Round(mv * 100f)) + "%");
+        micIconWrap.Child = CaelestiaIcons.MakeIcon(mm ? "mic_off" : "mic",
+            CaelestiaPalette.Brush(mm ? pal.Error : pal.OnSurface), 18);
+    }
+
+    void UpdateBriVisual(int bv)
+    {
+        double h = briTrack.ActualHeight > 1.0 ? briTrack.ActualHeight : 152.0;
+        briFill.Height = Math.Max(8, (Math.Max(0, Math.Min(100, bv)) / 100.0) * h);
+        lblBriPct.Text = bv + "%";
+        briIconWrap.Child = CaelestiaIcons.MakeIcon("sun", CaelestiaPalette.Brush(pal.OnSurface), 18);
     }
 
     public void RefreshValues()
     {
         float sv; bool sm;
-        if (!dragSpk && audio.GetSpeaker(out sv, out sm))
-        {
-            spkFill.Height = Math.Max(8, (sm ? 0f : sv) * 152.0);
-            spkIconWrap.Child = CaelestiaIcons.MakeIcon(sm || sv < 0.01f ? "volume_mute" : (sv < 0.45f ? "volume_low" : "volume_high"),
-                CaelestiaPalette.Brush(sm ? pal.Error : pal.OnSurface), 18);
-        }
+        if (!dragSpk && audio.GetSpeaker(out sv, out sm)) UpdateSpeakerVisual(sv, sm);
         float mv; bool mm;
-        if (!dragMic && audio.GetMic(out mv, out mm))
-        {
-            micFill.Height = Math.Max(8, (mm ? 0f : mv) * 152.0);
-            micIconWrap.Child = CaelestiaIcons.MakeIcon(mm ? "mic_off" : "mic",
-                CaelestiaPalette.Brush(mm ? pal.Error : pal.OnSurface), 18);
-        }
-        if (!dragBri && brightness.Supported)
-        {
-            briCol.Visibility = Visibility.Visible;
-            int bv = brightness.GetBrightness();
-            briFill.Height = Math.Max(8, (bv / 100.0) * 152.0);
-            briIconWrap.Child = CaelestiaIcons.MakeIcon("sun", CaelestiaPalette.Brush(pal.OnSurface), 18);
-        }
+        if (!dragMic && audio.GetMic(out mv, out mm)) UpdateMicVisual(mv, mm);
+        if (!dragBri && brightness.Supported) UpdateBriVisual(brightness.GetBrightness());
     }
 
     public void ApplyPalette(CaelestiaPalette p)
     {
         pal = p;
         Background = CaelestiaPalette.Brush(p.Surface);
+        lblSpkPct.Foreground = CaelestiaPalette.Brush(p.Primary);
+        lblMicPct.Foreground = CaelestiaPalette.Brush(p.Secondary);
+        lblBriPct.Foreground = CaelestiaPalette.Brush(p.Tertiary);
         spkTrack.Background = CaelestiaPalette.Brush(p.SurfaceContainerHighest);
         micTrack.Background = CaelestiaPalette.Brush(p.SurfaceContainerHighest);
         briTrack.Background = CaelestiaPalette.Brush(p.SurfaceContainerHighest);
@@ -1494,18 +1576,21 @@ sealed class CaelestiaUtilitiesDrawer : Border
 {
     readonly ICaelestiaHostActions actions;
     readonly WinAudioController audio;
+    readonly WinPerformanceMonitor perf;
     CaelestiaPalette pal;
 
-    Border awakeCard, taskbarCard, captureCard, togglesCard;
-    Border awakePill, taskbarPill;
+    Border awakeCard, taskbarCard, wifiCard, captureCard, togglesCard;
+    Border awakePill, taskbarPill, wifiBadge, wifiIconHost;
     TextBlock lblAwakeTitle, lblAwakeState, lblTaskbarTitle, lblTaskbarState;
+    TextBlock lblWifiTitle, lblWifiState, lblWifiBadge;
     readonly Border[] toggleBtns = new Border[8];
     readonly TextBlock[] toggleLabels = new TextBlock[8];
 
-    public CaelestiaUtilitiesDrawer(ICaelestiaHostActions actions, WinAudioController audio)
+    public CaelestiaUtilitiesDrawer(ICaelestiaHostActions actions, WinAudioController audio, WinPerformanceMonitor perf)
     {
         this.actions = actions;
         this.audio = audio;
+        this.perf = perf;
         this.pal = CaelestiaPalette.GetById("caelestia", System.Drawing.Color.Empty);
 
         Width = 340;
@@ -1560,6 +1645,30 @@ sealed class CaelestiaUtilitiesDrawer : Border
             e.Handled = true;
             actions.ToggleHideTaskbar();
             RefreshState();
+        };
+
+        // 3. Connected Wi-Fi / Network Card
+        wifiCard = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10), Cursor = Cursors.Hand };
+        var wfGrid = new Grid();
+        wfGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        wfGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        wfGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        wifiIconHost = new Border { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        var wfTxt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        lblWifiTitle = CaelestiaUiHelpers.MakeText("Wi-Fi", 13, Brushes.White, FontWeights.SemiBold);
+        lblWifiState = CaelestiaUiHelpers.MakeText("Checking network...", 11, Brushes.Gray, FontWeights.Normal);
+        wfTxt.Children.Add(lblWifiTitle); wfTxt.Children.Add(lblWifiState);
+        wifiBadge = new Border { CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 4, 9, 4), VerticalAlignment = VerticalAlignment.Center };
+        lblWifiBadge = CaelestiaUiHelpers.MakeText("--", 11, Brushes.White, FontWeights.Bold);
+        wifiBadge.Child = lblWifiBadge;
+        Grid.SetColumn(wifiIconHost, 0); Grid.SetColumn(wfTxt, 1); Grid.SetColumn(wifiBadge, 2);
+        wfGrid.Children.Add(wifiIconHost); wfGrid.Children.Add(wfTxt); wfGrid.Children.Add(wifiBadge);
+        wifiCard.Child = wfGrid;
+        wifiCard.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            actions.CloseAllDrawers();
+            WinPowerActions.OpenWifiSettings();
         };
 
         // 2. Screen Capture Card
@@ -1617,6 +1726,7 @@ sealed class CaelestiaUtilitiesDrawer : Border
 
         root.Children.Add(awakeCard);
         root.Children.Add(taskbarCard);
+        root.Children.Add(wifiCard);
         root.Children.Add(captureCard);
         root.Children.Add(togglesCard);
         Child = root;
@@ -1672,6 +1782,42 @@ sealed class CaelestiaUtilitiesDrawer : Border
         lblTaskbarState.Text = tbHidden ? "Hidden · Fullscreen Caelestia" : "Visible · Auto-restores on exit";
         taskbarPill.Background = CaelestiaPalette.Brush(tbHidden ? pal.Primary : pal.SurfaceContainerHighest);
 
+        if (perf != null && wifiIconHost != null)
+        {
+            wifiIconHost.Child = CaelestiaIcons.MakeIcon(
+                perf.IsWifi ? "wifi" : "ethernet",
+                CaelestiaPalette.Brush(perf.NetConnected ? pal.Secondary : pal.Outline), 20);
+            if (!perf.NetConnected)
+            {
+                lblWifiTitle.Text = "Disconnected";
+                lblWifiState.Text = "No active Wi-Fi or Ethernet";
+                lblWifiBadge.Text = "OFF";
+                wifiBadge.Background = CaelestiaPalette.Brush(pal.SurfaceContainerHighest);
+                lblWifiBadge.Foreground = CaelestiaPalette.Brush(pal.OnSurfaceVariant);
+            }
+            else if (perf.IsWifi)
+            {
+                string ssid = !string.IsNullOrEmpty(perf.WifiSsid) ? perf.WifiSsid : perf.NetAdapter;
+                lblWifiTitle.Text = ssid;
+                string meta = "Wi-Fi";
+                if (perf.WifiSignalPct > 0) meta += " · " + perf.WifiSignalPct + "%";
+                if (!string.IsNullOrEmpty(perf.WifiBand)) meta += " · " + perf.WifiBand;
+                if (!string.IsNullOrEmpty(perf.NetIp)) meta += " · " + perf.NetIp;
+                lblWifiState.Text = meta;
+                lblWifiBadge.Text = perf.WifiSignalPct > 0 ? (perf.WifiSignalPct + "%") : "Wi-Fi";
+                wifiBadge.Background = CaelestiaPalette.Brush(pal.PrimaryContainer);
+                lblWifiBadge.Foreground = CaelestiaPalette.Brush(pal.OnPrimaryContainer);
+            }
+            else
+            {
+                lblWifiTitle.Text = perf.NetAdapter;
+                lblWifiState.Text = "Ethernet · " + (string.IsNullOrEmpty(perf.NetIp) ? "Connected" : perf.NetIp);
+                lblWifiBadge.Text = "LAN";
+                wifiBadge.Background = CaelestiaPalette.Brush(pal.SecondaryContainer);
+                lblWifiBadge.Foreground = CaelestiaPalette.Brush(pal.OnSurface);
+            }
+        }
+
         float sv; bool sm = false;
         audio.GetSpeaker(out sv, out sm);
         bool[] states = { actions.IsAppBarEnabled(), sm, actions.IsWallpaperPaused(), actions.IsLowMode(), false, false, false, false };
@@ -1689,12 +1835,15 @@ sealed class CaelestiaUtilitiesDrawer : Border
         Background = CaelestiaPalette.Brush(p.Surface);
         awakeCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         taskbarCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
+        wifiCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         captureCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         togglesCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         lblAwakeTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblAwakeState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         lblTaskbarTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblTaskbarState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
+        lblWifiTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
+        lblWifiState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         if (captureCard.Child is Grid)
         {
             var g = (Grid)captureCard.Child;
@@ -1727,7 +1876,8 @@ sealed class CaelestiaBarPopout : Border
     TextBlock lblSpkPct, lblMicPct;
 
     // Network
-    TextBlock lblNetTitle, lblNetMeta, lblNetSpeed;
+    TextBlock lblNetTitle, lblNetMeta, lblNetSpeed, lblWifiBtnText;
+    Border btnOpenWifi;
 
     // Battery
     TextBlock lblBattTitle, lblBattMeta;
@@ -1768,11 +1918,15 @@ sealed class CaelestiaBarPopout : Border
     void BuildAudioView()
     {
         audioView.Children.Add(CaelestiaUiHelpers.MakeText("Audio Mixer", 14, Brushes.White, FontWeights.Bold));
-        audioView.Children.Add(MakeSliderRow("Output Volume", out lblSpkPct, out spkSliderTrack, out spkSliderFill, delegate(float v) { audio.SetSpeakerVolume(v); Refresh(null); }));
-        audioView.Children.Add(MakeSliderRow("Microphone", out lblMicPct, out micSliderTrack, out micSliderFill, delegate(float v) { audio.SetMicVolume(v); Refresh(null); }));
+        audioView.Children.Add(MakeSliderRow("Output Volume", out lblSpkPct, out spkSliderTrack, out spkSliderFill,
+            delegate(float v) { audio.SetSpeakerVolume(v); Refresh(null); },
+            delegate { float cv = 0.5f; bool cm = false; audio.GetSpeaker(out cv, out cm); return cv; }));
+        audioView.Children.Add(MakeSliderRow("Microphone", out lblMicPct, out micSliderTrack, out micSliderFill,
+            delegate(float v) { audio.SetMicVolume(v); Refresh(null); },
+            delegate { float cv = 0.5f; bool cm = false; audio.GetMic(out cv, out cm); return cv; }));
     }
 
-    UIElement MakeSliderRow(string title, out TextBlock pctLbl, out Border track, out Border fill, Action<float> onVal)
+    UIElement MakeSliderRow(string title, out TextBlock pctLbl, out Border track, out Border fill, Action<float> onVal, Func<float> getCurrent)
     {
         var box = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         var head = new Grid { Margin = new Thickness(0, 0, 0, 6) };
@@ -1781,18 +1935,34 @@ sealed class CaelestiaBarPopout : Border
         pctLbl.HorizontalAlignment = HorizontalAlignment.Right;
         head.Children.Add(pctLbl);
 
-        var tr = new Border { Height = 14, CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand, ClipToBounds = true };
-        var fl = new Border { Height = 14, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left, Width = 120 };
+        var tr = new Border { Height = 16, CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, ClipToBounds = true };
+        var fl = new Border { Height = 16, CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Left, Width = 120 };
+        TextBlock localLbl = pctLbl;
         tr.Child = fl;
-        Action<MouseEventArgs> applyPt = delegate(MouseEventArgs e)
+        Action<float> setVisualAndApply = delegate(float v)
         {
-            double w = Math.Max(1.0, tr.ActualWidth);
-            float v = (float)Math.Max(0.0, Math.Min(1.0, e.GetPosition(tr).X / w));
+            double w = tr.ActualWidth > 10.0 ? tr.ActualWidth : 268.0;
+            fl.Width = Math.Max(4.0, v * w);
+            localLbl.Text = ((int)Math.Round(v * 100f)) + "%";
             onVal(v);
         };
-        tr.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { tr.CaptureMouse(); applyPt(e); };
-        tr.MouseMove += delegate(object s, MouseEventArgs e) { if (tr.IsMouseCaptured) applyPt(e); };
-        tr.MouseLeftButtonUp += delegate { if (tr.IsMouseCaptured) tr.ReleaseMouseCapture(); };
+        Action<MouseEventArgs> applyPt = delegate(MouseEventArgs e)
+        {
+            double w = tr.ActualWidth > 10.0 ? tr.ActualWidth : 268.0;
+            float v = (float)Math.Max(0.0, Math.Min(1.0, e.GetPosition(tr).X / w));
+            setVisualAndApply(v);
+        };
+        tr.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; tr.CaptureMouse(); applyPt(e); };
+        tr.MouseMove += delegate(object s, MouseEventArgs e) { if (tr.IsMouseCaptured) { e.Handled = true; applyPt(e); } };
+        tr.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (tr.IsMouseCaptured) tr.ReleaseMouseCapture(); };
+        tr.LostMouseCapture += delegate { };
+        tr.MouseWheel += delegate(object s, MouseWheelEventArgs e)
+        {
+            e.Handled = true;
+            float cur = getCurrent != null ? getCurrent() : 0.5f;
+            float next = (float)Math.Max(0.0, Math.Min(1.0, cur + (e.Delta > 0 ? 0.05f : -0.05f)));
+            setVisualAndApply(next);
+        };
 
         track = tr; fill = fl;
         box.Children.Add(head); box.Children.Add(tr);
@@ -1805,7 +1975,25 @@ sealed class CaelestiaBarPopout : Border
         lblNetMeta = CaelestiaUiHelpers.MakeText("", 11.5, Brushes.Gray, FontWeights.Normal);
         lblNetSpeed = CaelestiaUiHelpers.MakeText("", 12, Brushes.Pink, FontWeights.SemiBold);
         lblNetMeta.Margin = new Thickness(0, 4, 0, 6);
-        netView.Children.Add(lblNetTitle); netView.Children.Add(lblNetMeta); netView.Children.Add(lblNetSpeed);
+
+        btnOpenWifi = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Cursor = Cursors.Hand };
+        var wfRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var wfIc = CaelestiaIcons.MakeIcon("wifi", CaelestiaPalette.Brush(pal.Primary), 14);
+        wfIc.Margin = new Thickness(0, 0, 7, 0);
+        lblWifiBtnText = CaelestiaUiHelpers.MakeText("Wi-Fi Networks", 11.5, Brushes.White, FontWeights.SemiBold);
+        wfRow.Children.Add(wfIc);
+        wfRow.Children.Add(lblWifiBtnText);
+        btnOpenWifi.Child = wfRow;
+        btnOpenWifi.MouseEnter += delegate { btnOpenWifi.Background = CaelestiaPalette.Brush(pal.SurfaceContainerHighest); };
+        btnOpenWifi.MouseLeave += delegate { btnOpenWifi.Background = CaelestiaPalette.Brush(pal.SurfaceContainerHigh); };
+        btnOpenWifi.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (onClosePopout != null) onClosePopout();
+            WinPowerActions.OpenWifiSettings();
+        };
+
+        netView.Children.Add(lblNetTitle); netView.Children.Add(lblNetMeta); netView.Children.Add(lblNetSpeed); netView.Children.Add(btnOpenWifi);
     }
 
     void BuildBattView()
@@ -1907,22 +2095,27 @@ sealed class CaelestiaBarPopout : Border
         if (mode == "audio")
         {
             float sv; bool sm;
-            if (audio.GetSpeaker(out sv, out sm))
+            if (!spkSliderTrack.IsMouseCaptured && audio.GetSpeaker(out sv, out sm))
             {
+                double w = spkSliderTrack.ActualWidth > 10.0 ? spkSliderTrack.ActualWidth : 268.0;
                 lblSpkPct.Text = sm ? "Muted" : (((int)Math.Round(sv * 100f)) + "%");
-                spkSliderFill.Width = (sm ? 0f : sv) * 268.0;
+                spkSliderFill.Width = (sm ? 0f : sv) * w;
             }
             float mv; bool mm;
-            if (audio.GetMic(out mv, out mm))
+            if (!micSliderTrack.IsMouseCaptured && audio.GetMic(out mv, out mm))
             {
+                double w = micSliderTrack.ActualWidth > 10.0 ? micSliderTrack.ActualWidth : 268.0;
                 lblMicPct.Text = mm ? "Muted" : (((int)Math.Round(mv * 100f)) + "%");
-                micSliderFill.Width = (mm ? 0f : mv) * 268.0;
+                micSliderFill.Width = (mm ? 0f : mv) * w;
             }
         }
         else if (mode == "network" && perf != null)
         {
             lblNetTitle.Text = perf.NetConnected ? (string.IsNullOrEmpty(perf.WifiSsid) ? perf.NetAdapter : perf.WifiSsid) : "Disconnected";
-            lblNetMeta.Text = perf.NetConnected ? ("IPv4: " + perf.NetIp + " · " + (perf.IsWifi ? "Wi-Fi" : "Ethernet")) : "No active network interface";
+            string netKind = perf.IsWifi ? "Wi-Fi" : "Ethernet";
+            if (perf.IsWifi && perf.WifiSignalPct > 0) netKind += " · " + perf.WifiSignalPct + "%";
+            if (perf.IsWifi && !string.IsNullOrEmpty(perf.WifiBand)) netKind += " · " + perf.WifiBand;
+            lblNetMeta.Text = perf.NetConnected ? ("IPv4: " + perf.NetIp + " · " + netKind) : "No active network interface";
             lblNetSpeed.Text = "↓ " + perf.NetDownKbs.ToString("0.0", CultureInfo.InvariantCulture) + " KB/s   ↑ " + perf.NetUpKbs.ToString("0.0", CultureInfo.InvariantCulture) + " KB/s";
         }
         else if (mode == "battery" && perf != null)
@@ -1962,6 +2155,8 @@ sealed class CaelestiaBarPopout : Border
         lblNetTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblNetMeta.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         lblNetSpeed.Foreground = CaelestiaPalette.Brush(p.Tertiary);
+        if (btnOpenWifi != null) btnOpenWifi.Background = CaelestiaPalette.Brush(p.SurfaceContainerHigh);
+        if (lblWifiBtnText != null) lblWifiBtnText.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblBattTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblBattMeta.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         battBarFill.Background = CaelestiaPalette.Brush(p.Success);

@@ -941,7 +941,6 @@ impl AppState {
         let changed = self.theme_id != clean;
         if changed {
             if !self.theme_id.is_empty()
-                && !self.low_mode
                 && self.transition_cfg.kind != TransitionKind::None
             {
                 if !self.transition_pending {
@@ -977,6 +976,8 @@ impl AppState {
         self.drag = None;
         self.seeking_media = false;
         self.studio.reset_interaction();
+        self.solar_system.reset_host_orbit_sync();
+        self.outbox.retain(|m| !m.contains("\"t\":\"moveIcons\""));
         if self.is_papercut_theme() {
             self.papercut.cache_ok = false;
             self.papercut.dirty = true;
@@ -1108,8 +1109,8 @@ impl AppState {
         if self.is_solar_system_theme() {
             self.solar_system.set_low_mode(self.low_mode);
             self.solar_system.resize(self.css_w(), self.css_h());
-            if !self.effective_icons.is_empty() {
-                self.solar_system.set_icons(&self.effective_icons, &self.effective_icon_names, true);
+            if !self.icons.is_empty() {
+                self.solar_system.set_icons(&self.icons, &self.icon_names, true);
             }
         }
         if self.is_thinking_orbs_theme() {
@@ -1496,6 +1497,15 @@ impl AppState {
             }
         } else if self.is_lull_focus_theme() {
             rects.extend(self.lull_focus.ui_rects());
+        } else if self.is_solar_system_theme() {
+            if let Some(r) = self.solar_system.orbit_pause_button_rect() {
+                rects.push([
+                    r.x.floor() as i32,
+                    r.y.floor() as i32,
+                    r.w.ceil() as i32,
+                    r.h.ceil() as i32,
+                ]);
+            }
         }
         let json = serde_json::json!({
             "t": "uiRects",
@@ -1516,6 +1526,19 @@ impl AppState {
         match t {
             "transition" => {
                 self.apply_transition_json(&v);
+            }
+            "hostCaps" => {
+                let orbit_ui = v.get("orbitUi").and_then(|x| x.as_bool()).unwrap_or(false);
+                let lang = v.get("lang").and_then(|x| x.as_str()).unwrap_or("en");
+                let dpr = (self.dpi_scale as f64).max(0.5);
+                let mut insets = [0.0f64; 4];
+                if let Some(arr) = v.get("workInsets").and_then(|x| x.as_array()) {
+                    for i in 0..4.min(arr.len()) {
+                        insets[i] = arr[i].as_f64().unwrap_or(0.0) / dpr;
+                    }
+                }
+                self.solar_system.set_host_caps(orbit_ui, lang, insets);
+                self.emit_ui_rects();
             }
             "theme" => {
                 if let Some(tr) = v.get("transition").and_then(|x| x.as_object()) {
@@ -2460,6 +2483,9 @@ impl AppState {
                 .sync_params(LullFocusParams::from_raw_params(&self.raw_params));
         }
         self.recompute_layout();
+        if self.is_solar_system_theme() {
+            self.emit_ui_rects();
+        }
     }
 
     fn rebuild_effective_icons(&mut self) {
@@ -2506,7 +2532,7 @@ impl AppState {
         self.liquidglass.sync_incoming_icons(&self.effective_icons);
         self.zen_archipelago.set_icons(&self.effective_icons, vis);
         self.istanbul.set_icons(&self.effective_icons, vis);
-        self.solar_system.set_icons(&self.effective_icons, &self.effective_icon_names, vis);
+        self.solar_system.set_icons(&self.icons, &self.icon_names, vis);
         self.thinking_orbs.set_icons(&self.effective_icons, vis);
         self.ai_mascots.set_icons(&self.effective_icons, &self.effective_icon_names, vis);
         self.cat_shore.set_icons(&self.effective_icons, vis);
@@ -2520,7 +2546,7 @@ impl AppState {
         self.ascii_cat_knight.set_icons(&self.effective_icons, vis);
         self.turkish_flag.set_icons(&self.effective_icons, vis);
         self.lull_focus.set_icons(&self.effective_icons, vis);
-        if self.is_lull_focus_theme() {
+        if self.is_lull_focus_theme() || self.is_solar_system_theme() {
             self.emit_ui_rects();
         }
     }
@@ -2656,6 +2682,10 @@ impl AppState {
         if self.is_solar_system_theme() {
             self.solar_system.set_low_mode(self.low_mode);
             self.solar_system.step(dt);
+            if let Some(ev) = self.solar_system.poll_move_icons_json(dt, self.dpi_scale) {
+                self.outbox.retain(|m| !m.contains("\"t\":\"moveIcons\""));
+                self.outbox.push_back(ev);
+            }
         }
         if self.is_thinking_orbs_theme() {
             self.thinking_orbs.set_low_mode(self.low_mode);
@@ -3060,7 +3090,16 @@ impl AppState {
             return self.istanbul.handle_mouse(kind, x, y);
         }
         if self.is_solar_system_theme() {
-            return self.solar_system.handle_mouse(kind, x, y);
+            let was_paused = self.solar_system.orbit_paused;
+            let handled = self.solar_system.handle_mouse(kind, x, y);
+            if self.solar_system.orbit_paused != was_paused {
+                if let Some(ev) = self.solar_system.poll_move_icons_json(0.0, self.dpi_scale) {
+                    self.outbox.retain(|m| !m.contains("\"t\":\"moveIcons\""));
+                    self.outbox.push_back(ev);
+                }
+                self.emit_ui_rects();
+            }
+            return handled;
         }
         if self.is_thinking_orbs_theme() {
             return self.thinking_orbs.handle_mouse(kind, x, y);

@@ -2780,6 +2780,42 @@ mod tests {
                 assert!(!st.transition_active, "transition should finish and free FBOs for {mode}");
             }
 
+            // Eco / low_mode must still animate GPU transitions cleanly and free FBOs on completion.
+            st.low_mode = true;
+            while (gl.GetError)() != gl::GL_NO_ERROR {}
+            st.handle_json(r#"{"t":"theme","id":"beach","transition":{"kind":"grow","duration":0.40,"dir":1}}"#);
+            st.step(0.05);
+            {
+                let _g = DefaultFboGuard::new(fbo);
+                (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                renderer.render(&gl, &mut st);
+                assert_eq!((gl.GetError)(), gl::GL_NO_ERROR, "GL error at start of low_mode grow");
+            }
+            assert!(st.transition_active, "transition should stay active in low_mode");
+            for _ in 0..3 {
+                st.step(0.05);
+                let _g = DefaultFboGuard::new(fbo);
+                (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                renderer.render(&gl, &mut st);
+            }
+            {
+                let _g = DefaultFboGuard::new(fbo);
+                (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                (gl.Finish)();
+                (gl.ReadPixels)(0, 0, pw, ph, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, buf_mid.as_mut_ptr() as *mut c_void);
+            }
+            let diff_beach = buf_mid.iter().zip(buf_beach.iter()).filter(|(a, b)| a.abs_diff(**b) > 8).count();
+            let diff_aurora = buf_mid.iter().zip(buf_aurora.iter()).filter(|(a, b)| a.abs_diff(**b) > 8).count();
+            assert!(diff_beach > 100 && diff_aurora > 100, "low_mode transition did not blend");
+            for _ in 0..6 {
+                st.step(0.05);
+                let _g = DefaultFboGuard::new(fbo);
+                (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                renderer.render(&gl, &mut st);
+            }
+            assert!(!st.transition_active, "low_mode transition should finish and free FBOs");
+            st.low_mode = false;
+
             renderer.destroy(&gl);
             (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
             (gl.DeleteRenderbuffers)(1, &depth_rb);

@@ -1145,6 +1145,8 @@ sealed class WinPerformanceMonitor
     public string NetAdapter { get; private set; }
     public string NetIp { get; private set; }
     public string WifiSsid { get; private set; }
+    public int WifiSignalPct { get; private set; }
+    public string WifiBand { get; private set; }
     public bool NetConnected { get; private set; }
     public bool IsWifi { get; private set; }
     public int BatteryPct { get; private set; }
@@ -1176,6 +1178,8 @@ sealed class WinPerformanceMonitor
         NetAdapter = "Offline";
         NetIp = "";
         WifiSsid = "";
+        WifiSignalPct = 0;
+        WifiBand = "";
         BatteryPct = 100;
         Sample();
     }
@@ -1280,6 +1284,16 @@ sealed class WinPerformanceMonitor
         SampleNetwork(now);
     }
 
+    static bool IsVirtualOrTunnelAdapter(NetworkInterface nic)
+    {
+        string combo = ((nic.Name ?? "") + " " + (nic.Description ?? "")).ToLowerInvariant();
+        return combo.Contains("tailscale") || combo.Contains("wireguard") || combo.Contains("wintun")
+            || combo.Contains("zerotier") || combo.Contains("vethernet") || combo.Contains("wsl")
+            || combo.Contains("hyper-v") || combo.Contains("virtual") || combo.Contains("vmware")
+            || combo.Contains("vbox") || combo.Contains("tap-") || combo.Contains("vpn")
+            || combo.Contains("bluetooth") || combo.Contains("npcap");
+    }
+
     void SampleNetwork(DateTime now)
     {
         long rx = 0, tx = 0;
@@ -1287,6 +1301,7 @@ sealed class WinPerformanceMonitor
         string bestIp = "";
         bool connected = false;
         bool wifi = false;
+        int bestScore = int.MinValue;
         try
         {
             NetworkInterface[] nics = NetworkInterface.GetAllNetworkInterfaces();
@@ -1295,24 +1310,58 @@ sealed class WinPerformanceMonitor
                 var nic = nics[i];
                 if (nic.OperationalStatus != OperationalStatus.Up) continue;
                 if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback || nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                var stats = nic.GetIPv4Statistics();
-                rx += stats.BytesReceived;
-                tx += stats.BytesSent;
-                if (!connected)
+                try
+                {
+                    var stats = nic.GetIPv4Statistics();
+                    rx += stats.BytesReceived;
+                    tx += stats.BytesSent;
+                }
+                catch { }
+                try
                 {
                     var props = nic.GetIPProperties();
+                    string candIp = null;
                     foreach (UnicastIPAddressInformation ua in props.UnicastAddresses)
                     {
                         if (ua.Address.AddressFamily == AddressFamily.InterNetwork)
                         {
-                            bestIp = ua.Address.ToString();
-                            bestName = nic.Name;
-                            wifi = nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
-                            connected = true;
+                            candIp = ua.Address.ToString();
                             break;
                         }
                     }
+                    if (string.IsNullOrEmpty(candIp)) continue;
+
+                    int score = 0;
+                    bool hasGateway = false;
+                    foreach (GatewayIPAddressInformation gw in props.GatewayAddresses)
+                    {
+                        if (gw.Address != null && gw.Address.AddressFamily == AddressFamily.InterNetwork
+                            && !string.Equals(gw.Address.ToString(), "0.0.0.0", StringComparison.Ordinal))
+                        {
+                            hasGateway = true;
+                            break;
+                        }
+                    }
+                    if (hasGateway) score += 100;
+                    if (nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211
+                        || nic.NetworkInterfaceType == NetworkInterfaceType.Ethernet
+                        || nic.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet)
+                    {
+                        score += 50;
+                    }
+                    if (!candIp.StartsWith("169.254.", StringComparison.Ordinal)) score += 20;
+                    if (IsVirtualOrTunnelAdapter(nic)) score -= 80;
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestIp = candIp;
+                        bestName = nic.Name;
+                        wifi = nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+                        connected = true;
+                    }
                 }
+                catch { }
             }
         }
         catch { }
@@ -1334,7 +1383,16 @@ sealed class WinPerformanceMonitor
         PushHist(NetDownHistory, NetDownKbs);
         PushHist(NetUpHistory, NetUpKbs);
 
-        if (wifi && (now - lastSsidUtc).TotalSeconds >= 15.0 && Interlocked.Exchange(ref ssidPolling, 1) == 0)
+        if (!wifi || !connected)
+        {
+            WifiSsid = "";
+            WifiSignalPct = 0;
+            WifiBand = "";
+            return;
+        }
+
+        if ((lastSsidUtc == DateTime.MinValue || (now - lastSsidUtc).TotalSeconds >= 6.0)
+            && Interlocked.Exchange(ref ssidPolling, 1) == 0)
         {
             lastSsidUtc = now;
             Task.Run(delegate
@@ -1349,16 +1407,43 @@ sealed class WinPerformanceMonitor
                     {
                         string outStr = p.StandardOutput.ReadToEnd();
                         p.WaitForExit(1500);
+                        string foundSsid = "";
+                        string foundProfile = "";
+                        int foundSig = 0;
+                        string foundBand = "";
                         string[] lines = outStr.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                         for (int i = 0; i < lines.Length; i++)
                         {
                             string ln = lines[i].Trim();
-                            if (ln.StartsWith("SSID", StringComparison.OrdinalIgnoreCase) && !ln.StartsWith("BSSID", StringComparison.OrdinalIgnoreCase))
+                            int colon = ln.IndexOf(':');
+                            if (colon <= 0) continue;
+                            string k = ln.Substring(0, colon).Trim();
+                            string val = ln.Substring(colon + 1).Trim();
+                            if (string.Equals(k, "SSID", StringComparison.OrdinalIgnoreCase))
                             {
-                                int colon = ln.IndexOf(':');
-                                if (colon > 0) { WifiSsid = ln.Substring(colon + 1).Trim(); break; }
+                                if (!string.IsNullOrEmpty(val)) foundSsid = val;
+                            }
+                            else if (k.StartsWith("Profile", StringComparison.OrdinalIgnoreCase) || k.StartsWith("Profil", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (!string.IsNullOrEmpty(val)) foundProfile = val;
+                            }
+                            else if (k.StartsWith("Signal", StringComparison.OrdinalIgnoreCase) || k.StartsWith("Sinyal", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string digits = "";
+                                for (int c = 0; c < val.Length; c++)
+                                    if (char.IsDigit(val[c])) digits += val[c];
+                                int pct;
+                                if (int.TryParse(digits, out pct)) foundSig = Math.Max(0, Math.Min(100, pct));
+                            }
+                            else if (k.StartsWith("Band", StringComparison.OrdinalIgnoreCase) || k.StartsWith("Bant", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (!string.IsNullOrEmpty(val)) foundBand = val;
                             }
                         }
+                        if (string.IsNullOrEmpty(foundSsid)) foundSsid = foundProfile;
+                        WifiSsid = foundSsid;
+                        WifiSignalPct = foundSig;
+                        WifiBand = foundBand;
                     }
                 }
                 catch { }
@@ -1688,6 +1773,18 @@ static class WinPowerActions
     public static void OpenSnippingTool()
     {
         try { Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); } catch { }
+    }
+
+    public static void OpenWifiSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("ms-availablenetworks:") { UseShellExecute = true });
+        }
+        catch
+        {
+            try { Process.Start(new ProcessStartInfo("ms-settings:network-wifi") { UseShellExecute = true }); } catch { }
+        }
     }
 
     public static bool CaptureFullScreen(out string savedPath)
