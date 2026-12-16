@@ -5,11 +5,11 @@
 [![Latest Release](https://img.shields.io/github/v/release/adam0307a/DiyarDesk?label=Release&color=1fa59a)](https://github.com/adam0307a/DiyarDesk/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Engine: Rust + OpenGL 3.3](https://img.shields.io/badge/Engine-Rust%20%2B%20OpenGL%203.3-orange.svg)](#native-rust--opengl-33-mode-zero-webview2)
-[![Themes: 38 Free](https://img.shields.io/badge/Built--in%20Themes-38%20Free-2ea44f.svg)](#included-themes-38-built-in)
+[![Themes: 39 Free](https://img.shields.io/badge/Built--in%20Themes-39%20Free-2ea44f.svg)](#included-themes-39-built-in)
 [![Platforms](https://img.shields.io/badge/Platforms-Win%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Tablet-6e56cf.svg)](#quick-install--download)
 [![Privacy: Zero Telemetry](https://img.shields.io/badge/Telemetry-Zero%20%C2%B7%20100%25%20Offline-1f6feb.svg)](#features)
 
-**English** · [Türkçe](#türkçe) · [Download (v0.5.7)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Mode](#native-rust--opengl-33-mode-zero-webview2) · [38 Themes](#included-themes-38-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
+**English** · [Türkçe](#türkçe) · [Download (v0.5.8)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Mode](#native-rust--opengl-33-mode-zero-webview2) · [39 Themes](#included-themes-39-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
 
 ![DiyarDesk — Adaptive Wallpaper Showcase](docs/images/showcase-hero.webp)
 
@@ -19,7 +19,7 @@ DiyarDesk turns the space around your desktop icons into a living interactive la
 
 ## Quick Install & Download
 
-Download prebuilt installers from **[GitHub Releases (v0.5.7)](https://github.com/adam0307a/DiyarDesk/releases/latest)**:
+Download prebuilt installers from **[GitHub Releases (v0.5.8)](https://github.com/adam0307a/DiyarDesk/releases/latest)**:
 
 - **Windows (x64):** `DiyarDesk-*-win-x64-Setup.exe` *(NSIS installer; `winget` package `DiyarDesk.DiyarDesk` submitted at [`microsoft/winget-pkgs#488642`](https://github.com/microsoft/winget-pkgs/pull/488642))*
 - **Linux:** `.deb` (Debian/Ubuntu), `.pkg.tar.zst` (Arch), `.rpm` (Fedora/RHEL), or portable `.tar.gz`
@@ -96,16 +96,16 @@ https://github.com/user-attachments/assets/36224867-04a2-4d6a-b534-13024cdc575b
 
 ## Native Rust + OpenGL 3.3 Mode (Zero WebView2)
 
-On Windows, DiyarDesk includes a native **Rust + OpenGL 3.3 Core** rendering engine (`native/diyardesk-gl` → `diyardesk_gl.dll`) supporting **all 38 built-in themes**:
+On Windows, DiyarDesk includes a native **Rust + OpenGL 3.3 Core** rendering engine (`native/diyardesk-gl` → `diyardesk_gl.dll`) supporting **all 39 built-in themes**:
 
 - **~1.5 GB less RAM (`605 MB` vs `2,132 MB` total with WebView2):** Enabling **Rust OpenGL** (via the featured performance card in Settings, the system tray menu, or `--ctl rust-gl on`) switches both the wallpaper and Settings UI off WebView2 and deterministically terminates **all** DiyarDesk `msedgewebview2.exe` processes (`0 WebView2`, saving `~1,527 MB` / `~72%` in Windows Task Manager vs WebView2 mode's `647 MB` + `1,485 MB` WebView2).
 - **Native Zero-WebView2 Settings UI (`NativeSettingsForm`):** Clean dark/light-aware WinForms interface featuring a **toggleable live Rust OpenGL 3.3 preview** (switch to a static `.webp` preview anytime for even lower memory usage), custom dark sliders & scrollbars, `.webp` theme cards, full parameter editing, and 8-language localization.
 - **Constant `O(1)` Virtual Desktop scaling:** A single engine instance persists across all Windows Virtual Desktops without duplicating memory or GPU textures per desktop.
 - **One-click WebView2 fallback:** WebView2 support remains intact—click **Switch to WebView2** (or toggle **Rust OpenGL** in the tray) anytime to import custom HTML/ZIP/GLSL/image/video themes or use privacy-safe snapshot/video sharing.
 
-## Included Themes (38 Built-in)
+## Included Themes (39 Built-in)
 
-All **38 built-in themes** are free, unlocked, localized in 8 languages, equipped with `.webp` thumbnails, and supported in **Rust OpenGL 3.3** (with HTML5/WebGL parity where applicable):
+All **39 built-in themes** are free, unlocked, localized in 8 languages, equipped with `.webp` thumbnails, and supported in **Rust OpenGL 3.3** (with HTML5/WebGL parity where applicable):
 
 - **Interactive & Artistic Rust GL:**
   - **Waving Turkish Flag (`turkish-flag`)** — Verlet cloth simulation with golden finial, 4 sky moods (Daylight, Sunset, Starry Night, Auto), and live pointer interaction (hover wake, click ripple + gust, left-click grab & drag)
@@ -116,6 +116,7 @@ All **38 built-in themes** are free, unlocked, localized in 8 languages, equippe
 - **ASCII Shader Suite (Rust GL):**
   - **ASCII Cat Knight (`ascii-cat-knight`)**, **Clownfish & Anemone (`ascii-clownfish`)**, **Jellyfish Heart (`ascii-jellyfish`)**, **Shark Intercept (`ascii-shark`)**, **Lotus After Rain (`ascii-lotus`)**
 - **Widgets & Interactive Labs:**
+  - **Lull Liquid Focus · (Rust) (`lull-focus`)** — native Soft-UI focus workspace with liquid-morphing porcelain cards, timer, 3D coral metaball media player, 4·7·8 breathing dot, and icon avoidance
   - **DiyarDesk Impulse · OpenGL (Rust)** & **DiyarDesk Impulse · Widgets** — Material You frosted glass desktop widgets: 12-petal Cookie hybrid clock, wavy SMTC music player, offline `.ics` calendar, interactive tasks, `/todo` bar & notes
   - **AI Mascot Lab · OpenGL (Rust)** — futuristic night campus with 8 original autonomous AI mascots moving between labs and glowing desktop-icon workstations
   - **Studio Glass** — 3D designer workspace with 5 lighting/weather presets and draggable studio props
@@ -133,7 +134,9 @@ All **38 built-in themes** are free, unlocked, localized in 8 languages, equippe
 ## Features
 
 - **Adaptive icon & window reaction:** tracks live desktop icon positions (Windows Shell, KDE Plasma `IconSpy`, GVfs/Xfce) and open window bounds in real time, with **Smart Icon Islands** clustering and icon layout snapshot save/restore on Windows.
-- **Zero-WebView2 Rust OpenGL 3.3 engine:** native GPU rendering for all 38 themes + native Settings UI with optional live/static preview toggle, cutting **~1.5 GB RAM (`605 MB` vs `2,132 MB` in WebView2 mode)** on Windows.
+- **Zero-WebView2 Rust OpenGL 3.3 engine:** native GPU rendering for all 39 themes + native Settings UI with optional live/static preview toggle, cutting **~1.5 GB RAM (`605 MB` vs `2,132 MB` in WebView2 mode)** on Windows.
+- **Caelestia Shell for Windows (`host/caelestia/`):** optional Linux-inspired Material 3 desktop shell with 8 palettes + wallpaper accent sync, direct COM virtual desktop switching (`Alt+1..5` + configurable hotkeys), live open-apps dock (`Min`/`Max`/`Close`), solo `Win`-key App Launcher (`Apps`/`>wall`/`>scheme`/`>cmd`/math), Dashboard, Utilities drawer (`Ctrl+Alt+U`) with crash-safe Windows Taskbar hiding, and Session overlay (`Ctrl+Alt+P`).
+- **`swww`-style GPU Transitions & Floating Glass Theme Switcher:** 8 OpenGL shader transitions (`Grow`, `Wipe`, `Wave`, `Outer`, `Center`, `Fade`, `Random`, `None`) with zero idle VRAM overhead, 5-card glass coverflow (`Ctrl+Alt+T`), and Quick-Step OSD (`Ctrl+Alt+Left/Right`).
 - **Multi-monitor & Virtual Desktops:** Primary, Independent, Span, and Duplicate modes, plus persistent `O(1)` memory across Windows Virtual Desktops.
 - **Smart power & Eco Mode:** 15 FPS Eco Mode, automatic pause on maximized/fullscreen windows, games, meetings, lock screen, RDP, and Battery Saver (with optional *Disable auto-pause*).
 - **Offline atmosphere & automation:** **Solar Sync** (dawn/day/dusk/night cycle), **Seasonal Atmosphere** auto-mode, **Window-Aware** mode, **Universal Audio Beat** reactivity, **Local Playlist** rotation, and optional **mpv** hardware video backend.
@@ -213,8 +216,8 @@ DiyarDesk includes a native **Android Tablet** live wallpaper companion (`androi
 
 | Path | Contents |
 | --- | --- |
-| `native/diyardesk-gl/` | Native Rust + OpenGL 3.3 Core desktop wallpaper engine (`diyardesk_gl.dll`) for all 38 built-in themes, verified with [rust-anything](https://github.com/erkamyaman/rust-anything) ground-truth recording |
-| `host/` | Windows C#/WinForms host (`DesktopHost.cs`, zero-WebView2 `NativeSettingsForm.cs`, `NativeGlHost.cs`, `IpcControl.cs`, `LanSync.cs`, `MediaBridge.cs`, `SystemBridge.cs`) & build scripts |
+| `native/diyardesk-gl/` | Native Rust + OpenGL 3.3 Core desktop wallpaper engine (`diyardesk_gl.dll`) for all 39 built-in themes, verified with [rust-anything](https://github.com/erkamyaman/rust-anything) ground-truth recording |
+| `host/` | Windows C#/WinForms host (`DesktopHost.cs`, zero-WebView2 `NativeSettingsForm.cs`, `ThemeSwitcherOverlay.cs`, `caelestia/`, `NativeGlHost.cs`, `IpcControl.cs`, `LanSync.cs`, `MediaBridge.cs`, `SystemBridge.cs`) & build scripts |
 | `linux/deskland_linux/` | Modular Python Linux host, tray, fullscreen pause, icon readers, custom theme importer |
 | `linux/plasma-wallpaper/` | KDE Plasma 6 native WebEngine wallpaper plugin |
 | `linux/kde-iconspy/` | KDE Plasma companion helper for live desktop icon coordinates |
@@ -249,7 +252,7 @@ If you enjoy DiyarDesk, starring the repository helps more people discover it �
 
 ## Türkçe
 
-[English](#diyardesk) · **Türkçe** · [Sürümleri İndir (v0.5.7)](https://github.com/adam0307a/DiyarDesk/releases/latest)
+[English](#diyardesk) · **Türkçe** · [Sürümleri İndir (v0.5.8)](https://github.com/adam0307a/DiyarDesk/releases/latest)
 
 **Masaüstü simgelerinizi manzaranın bir parçasına dönüştüren uyarlanabilir duvar kağıdı — WebView2'siz yerel Rust + OpenGL 3.3 Core motoruyla.**
 
@@ -274,17 +277,18 @@ If you enjoy DiyarDesk, starring the repository helps more people discover it �
 
 ### Yerel Rust + OpenGL 3.3 Modu (0 WebView2 · ~1,5 GB'a Kadar Daha Az RAM)
 
-Windows'ta DiyarDesk, **38 yerleşik temanın tamamını** yerel **Rust + OpenGL 3.3 Core** (`diyardesk_gl.dll`) motoruyla çalıştırabilir:
+Windows'ta DiyarDesk, **39 yerleşik temanın tamamını** yerel **Rust + OpenGL 3.3 Core** (`diyardesk_gl.dll`) motoruyla çalıştırabilir:
 
 - **~1,5 GB'a kadar daha az RAM (`605 MB` vs `2.132 MB` WebView2):** Ayarlardaki öne çıkan **Rust OpenGL** kartından, sistem tepsisi menüsünden veya `--ctl rust-gl on` komutuyla etkinleştirildiğinde hem duvar kağıdı hem de ayar penceresi WebView2'den ayrılır ve DiyarDesk'e bağlı **tüm** `msedgewebview2.exe` süreçleri kesin olarak sonlandırılır (Windows Görev Yöneticisi'nde WebView2 modunun `647 MB` + `1.485 MB` WebView2 toplamına kıyasla **%72** daha az bellek).
 - **WebView2'siz Yerel Ayar Penceresi (`NativeSettingsForm`):** Windows açık/koyu temasıyla uyumlu yerel arayüz; içinde **kapatılabilir canlı Rust OpenGL 3.3 önizleme** (daha fazla RAM tasarrufu için tek tıkla statik `.webp` önizlemeye geçiş), koyu tema uyumlu özel kaydırıcılar ve kaydırma çubukları, tüm `.webp` tema kartları, parametre kontrolleri ve 8 dil desteği yer alır.
 - **Sanal Masaüstlerinde sabit `O(1)` RAM:** Windows Sanal Masaüstleri arasında tek motor örneği korunur; masaüstü sayısı arttıkça RAM tüketimi artmaz.
 - **Tek tıkla WebView2'ye dönüş:** WebView2 desteği korunur — özel `.zip`/`.html`/video tema içe aktarmak veya görsel/video paylaşmak istediğinizde üst çubuktaki **WebView2'ye geç** düğmesinden veya tepsi menüsünden tek tıkla geri dönebilirsiniz.
 
-### 38 Dahili Tema ve Öne Çıkan Özellikler
+### 39 Dahili Tema ve Öne Çıkan Özellikler
 
-- **38 eksiksiz dahili tema (tamamı ücretsiz, 8 dilde, `.webp` küçük resimli ve Rust OpenGL 3.3 destekli):**
-  - **Yeni Etkileşimli ve Sanatsal Rust GL Temaları:** **Dalgalanan Türk Bayrağı (`turkish-flag`)** (Verlet kumaş fiziği + fare sürükleme/tıklama/rüzgâr etkileşimi + 4 gökyüzü modu), **Kıyı Kedisi (`cat-shore`)** (pencere farkındalıklı bakış), **Persephone · Gümüş Gravür (`persephone`)**, **Kelimelerin İçindeki Göz (`eye-within-words`)**, **Kozmik ASCII Göz (`cosmic-eye`)**
+- **Windows için Caelestia Shell ve `swww` GPU Geçişleri:** Material 3 sol çubuk, 8 renk paleti, doğrudan COM sanal masaüstü geçişi (`Alt+1..5`), canlı açık uygulamalar rıhtımı (`Min`/`Max`/`Kapat`), `Win` tuşlu Uygulama Başlatıcısı, Pano/Araçlar çekmecesi (`Ctrl+Alt+U`, çökme korumalı Windows Görev Çubuğu gizleme), Oturum menüsü (`Ctrl+Alt+P`), `swww` tarzı 8 GPU duvar kağıdı geçişi ve **Kayan Cam Tema Değiştirici (`Ctrl+Alt+T` / `Ctrl+Alt+Sol/Sağ`)**.
+- **39 eksiksiz dahili tema (tamamı ücretsiz, 8 dilde, `.webp` küçük resimli ve Rust OpenGL 3.3 destekli):**
+  - **Yeni Etkileşimli ve Sanatsal Rust GL Temaları:** **Lull Sıvı Odak (`lull-focus`)** (porselen damladan bölünen Soft-UI odak çalışma alanı), **Dalgalanan Türk Bayrağı (`turkish-flag`)** (Verlet kumaş fiziği + fare sürükleme/tıklama/rüzgâr etkileşimi + 4 gökyüzü modu), **Kıyı Kedisi (`cat-shore`)** (pencere farkındalıklı bakış), **Persephone · Gümüş Gravür (`persephone`)**, **Kelimelerin İçindeki Göz (`eye-within-words`)**, **Kozmik ASCII Göz (`cosmic-eye`)**
   - **ASCII Shader Serisi (Rust GL):** **Şövalye Kedi (`ascii-cat-knight`)**, **Palyaço Balığı ve Anemon (`ascii-clownfish`)**, **Denizanası Kalbi (`ascii-jellyfish`)**, **Köpekbalığı Takibi (`ascii-shark`)**, **Yağmur Sonrası Nilüfer (`ascii-lotus`)**
   - **Widget'lar, Fizik ve Klasik Dünyalar:** **DiyarDesk Impulse (OpenGL & Widget'lar)** (Material You saat, dalgalı SMTC müzik oynatıcı, çevrimdışı `.ics` takvim, görevler, notlar), **AI Mascot Lab (OpenGL)**, **Studio Glass 3B**, **Kâğıt Bahçe (`papercut`)**, **Sessiz Kar (`quietsnow`)**, **İstanbul — Boğaz Gün Batımı**, **Güneş Sistemi (`solar-system`)**, **Liquid Glass**, **Thinking Orbs**, **Software World**, **VoxelCraft**, **Neumorph**, **Claymorph**, **Neobrutalism**, **Sahra**, **Kutup Gecesi**, **Aurora**, **Kış**, **Zen Takımadası**, **Çayır**, **Sahil**, **Orman Açıklığı**, **Gül Deresi**, **Yarık**, **Yıldırım**, **Cep Dünyası** ve **Böcek**.
 - **Çoklu monitör ve güç yönetimi:** Ana ekran / Bağımsız / Genişletilmiş / Aynala kipleri; **Eco Mod (15 FPS)**; tam ekran, oyun, toplantı, ekran kilidi ve pil tasarrufunda otomatik duraklatma (isteğe bağlı kapatılabilir).

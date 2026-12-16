@@ -60,6 +60,16 @@
   </screenshots>
 
   <releases>
+    <release version="0.5.8" date="2026-12-17">
+      <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.5.8</url>
+      <description>
+        <ul>
+          <li>Added interactive Caelestia Shell desktop environment for Windows (host/caelestia/): Material 3 left bar, 8 palettes plus dynamic wallpaper accent, direct COM virtual desktop switching (Alt+1..5 and configurable hotkeys), live vertical open-apps dock with real window icons and Min/Max/Close controls, solo Win-key App Launcher (Apps, &gt;wall, &gt;scheme, &gt;cmd, math), Dashboard (media and system sparklines), Utilities drawer (Ctrl+Alt+U) with crash-safe Windows Taskbar hiding, and two-click Session power overlay (Ctrl+Alt+P)</li>
+          <li>Added swww-inspired OpenGL shader transitions (Grow, Wipe, Wave, Outer, Center, Fade, Random, None) with zero idle VRAM overhead, Floating Glass Theme Switcher Carousel (Ctrl+Alt+T), and Quick-Step OSD (Ctrl+Alt+Left/Right)</li>
+          <li>Added Lull Liquid Focus (lull-focus) native Rust + OpenGL 3.3 Soft-UI focus workspace theme across Windows, Linux, Android, and macOS, bringing built-in themes to 39</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.7" date="2026-11-28">
       <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.5.7</url>
       <description>
