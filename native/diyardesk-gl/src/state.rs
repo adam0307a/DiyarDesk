@@ -17,6 +17,7 @@ use crate::eye_within_words::{EyeWithinWordsParams, EyeWithinWordsState};
 use crate::glade::{GladeParams, GladeState};
 use crate::istanbul::{IstanbulParams, IstanbulState};
 use crate::liquidglass::{LgParams, LiquidGlassState};
+use crate::lull_focus::{LullFocusParams, LullFocusState};
 use crate::zen_archipelago::{ZenArchipelagoParams, ZenArchipelagoState};
 use crate::meadow::{MeadowParams, MeadowState};
 use crate::neobrutalism::{NbParams, NeobrutalismState};
@@ -34,6 +35,7 @@ use crate::solar_system::{SolarSystemParams, SolarSystemState};
 use crate::strike::{StrikeParams, StrikeState};
 use crate::studio_glass::StudioGlassState;
 use crate::thinking_orbs::{ThinkingOrbsParams, ThinkingOrbsState};
+use crate::transition::{TransitionConfig, TransitionKind};
 use crate::turkish_flag::{TurkishFlagParams, TurkishFlagState};
 use crate::voxelcraft::{VoxelcraftParams, VoxelcraftState};
 use crate::winter::{WinterParams, WinterState};
@@ -511,6 +513,7 @@ pub struct AppState {
     pub ascii_lotus: AsciiLotusState,
     pub ascii_cat_knight: AsciiCatKnightState,
     pub turkish_flag: TurkishFlagState,
+    pub lull_focus: LullFocusState,
     /// When true (headless/snapshot/tests), heavy CPU-baked themes block until
     /// their baked layers are ready on the first frame; interactive hosts leave
     /// this false so baking runs asynchronously off the UI/render thread.
@@ -522,6 +525,14 @@ pub struct AppState {
     pub last_ui_rects_sig: String,
     pub sim_time: f32,
     pub fps_smooth: f32,
+    pub transition_cfg: TransitionConfig,
+    pub transition_pending: bool,
+    pub transition_active: bool,
+    pub transition_seq: u64,
+    pub last_dt: f32,
+    pub prev_theme_id: String,
+    pub prev_raw_params: HashMap<String, Value>,
+    pub prev_custom_gl: Option<CustomGlSpec>,
 }
 
 fn state_save_path() -> Option<PathBuf> {
@@ -684,6 +695,7 @@ impl AppState {
             ascii_lotus: AsciiLotusState::default(),
             ascii_cat_knight: AsciiCatKnightState::default(),
             turkish_flag: TurkishFlagState::default(),
+            lull_focus: LullFocusState::default(),
             sync_bake: false,
             custom_gl: CustomGlSpec::default(),
             custom_plugin_inbox: VecDeque::new(),
@@ -692,6 +704,14 @@ impl AppState {
             last_ui_rects_sig: String::new(),
             sim_time: 0.0,
             fps_smooth: 60.0,
+            transition_cfg: TransitionConfig::default(),
+            transition_pending: false,
+            transition_active: false,
+            transition_seq: 0,
+            last_dt: 0.0,
+            prev_theme_id: String::new(),
+            prev_raw_params: HashMap::new(),
+            prev_custom_gl: None,
         };
         st.recompute_layout();
         st
@@ -894,6 +914,10 @@ impl AppState {
         self.theme_id == "turkish-flag"
     }
 
+    pub fn is_lull_focus_theme(&self) -> bool {
+        self.theme_id == "lull-focus"
+    }
+
     pub fn is_ascii_lab_theme(&self) -> bool {
         self.is_ascii_clownfish_theme()
             || self.is_ascii_jellyfish_theme()
@@ -915,6 +939,25 @@ impl AppState {
             return;
         }
         let changed = self.theme_id != clean;
+        if changed {
+            if !self.theme_id.is_empty()
+                && !self.low_mode
+                && self.transition_cfg.kind != TransitionKind::None
+            {
+                if !self.transition_pending {
+                    self.prev_theme_id = self.theme_id.clone();
+                    self.prev_raw_params = self.raw_params.clone();
+                    self.prev_custom_gl = Some(self.custom_gl.clone());
+                }
+                self.transition_pending = true;
+                self.transition_seq = self.transition_seq.wrapping_add(1);
+            } else {
+                self.transition_pending = false;
+                self.prev_theme_id.clear();
+                self.prev_raw_params.clear();
+                self.prev_custom_gl = None;
+            }
+        }
         self.theme_id = clean.to_string();
         if changed {
             self.raw_params.clear();
@@ -1158,6 +1201,15 @@ impl AppState {
             if !self.effective_icons.is_empty() {
                 self.turkish_flag.set_icons(&self.effective_icons, true);
             }
+        }
+        if self.is_lull_focus_theme() {
+            self.lull_focus.set_low_mode(self.low_mode);
+            self.lull_focus.set_env_hour(self.env_hour);
+            self.lull_focus.resize(self.css_w(), self.css_h(), self.dpi_scale);
+            if !self.effective_icons.is_empty() {
+                self.lull_focus.set_icons(&self.effective_icons, true);
+            }
+            self.lull_focus.on_activated();
         }
         self.set_active_field(TextField::None);
         // Always clear cached uiRects signature because host clears uiRectGroups on every LoadPage/switch!
@@ -1404,6 +1456,9 @@ impl AppState {
         if self.is_persephone_theme() {
             self.persephone.resize(w, h, self.dpi_scale);
         }
+        if self.is_lull_focus_theme() {
+            self.lull_focus.resize(w, h, self.dpi_scale);
+        }
 
         self.emit_ui_rects();
     }
@@ -1439,6 +1494,8 @@ impl AppState {
                     r.h.ceil() as i32,
                 ]);
             }
+        } else if self.is_lull_focus_theme() {
+            rects.extend(self.lull_focus.ui_rects());
         }
         let json = serde_json::json!({
             "t": "uiRects",
@@ -1457,7 +1514,14 @@ impl AppState {
         let Some(t) = v.get("t").and_then(|x| x.as_str()) else { return };
 
         match t {
+            "transition" => {
+                self.apply_transition_json(&v);
+            }
             "theme" => {
+                if let Some(tr) = v.get("transition").and_then(|x| x.as_object()) {
+                    let tr_val = Value::Object(tr.clone());
+                    self.apply_transition_json(&tr_val);
+                }
                 if let Some(id) = v.get("id").or_else(|| v.get("v")).and_then(|x| x.as_str()) {
                     self.set_theme(id);
                 }
@@ -1545,6 +1609,7 @@ impl AppState {
                     self.ascii_lotus.set_low_mode(b);
                     self.ascii_cat_knight.set_low_mode(b);
                     self.turkish_flag.set_low_mode(b);
+                    self.lull_focus.set_low_mode(b);
                 }
             }
             "settings" => {
@@ -1661,6 +1726,9 @@ impl AppState {
                 }
                 if self.is_turkish_flag_theme() {
                     self.turkish_flag.sync_params(TurkishFlagParams::default());
+                }
+                if self.is_lull_focus_theme() {
+                    self.lull_focus.sync_params(LullFocusParams::default());
                 }
                 if let Some(obj) = v.get("v").and_then(|x| x.as_object()) {
                     self.apply_params(obj);
@@ -1820,6 +1888,31 @@ impl AppState {
                 self.custom_plugin_inbox.pop_front();
             }
             self.custom_plugin_inbox.push_back(text.to_string());
+        }
+    }
+
+    fn apply_transition_json(&mut self, v: &Value) {
+        if let Some(k) = v.get("kind").and_then(|x| x.as_str()) {
+            self.transition_cfg.kind = TransitionKind::from_str(k);
+        }
+        if let Some(d) = v.get("duration").and_then(|x| x.as_f64()) {
+            self.transition_cfg.duration = (d as f32).clamp(0.15, 2.5);
+        }
+        if let Some(a) = v.get("angle").and_then(|x| x.as_f64()) {
+            self.transition_cfg.angle_deg = a as f32;
+        }
+        if let Some(dir) = v.get("dir").and_then(|x| x.as_i64()) {
+            self.transition_cfg.dir = (dir as i32).clamp(-1, 1);
+        }
+        if let Some(arr) = v.get("origin").and_then(|x| x.as_array()) {
+            if arr.len() >= 2 {
+                if let (Some(ox), Some(oy)) = (arr[0].as_f64(), arr[1].as_f64()) {
+                    self.transition_cfg.origin = [
+                        (ox as f32).clamp(0.0, 1.0),
+                        (oy as f32).clamp(0.0, 1.0),
+                    ];
+                }
+            }
         }
     }
 
@@ -2362,6 +2455,10 @@ impl AppState {
             self.turkish_flag
                 .sync_params(TurkishFlagParams::from_raw_params(&self.raw_params));
         }
+        if self.is_lull_focus_theme() {
+            self.lull_focus
+                .sync_params(LullFocusParams::from_raw_params(&self.raw_params));
+        }
         self.recompute_layout();
     }
 
@@ -2422,9 +2519,14 @@ impl AppState {
         self.ascii_lotus.set_icons(&self.effective_icons, vis);
         self.ascii_cat_knight.set_icons(&self.effective_icons, vis);
         self.turkish_flag.set_icons(&self.effective_icons, vis);
+        self.lull_focus.set_icons(&self.effective_icons, vis);
+        if self.is_lull_focus_theme() {
+            self.emit_ui_rects();
+        }
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.last_dt = dt.clamp(0.0, 0.08);
         self.sim_time += dt * self.params.motion;
         self.caret_blink = (self.caret_blink + dt) % 1.06;
         if dt > 0.001 {
@@ -2610,6 +2712,15 @@ impl AppState {
             self.turkish_flag.set_low_mode(self.low_mode);
             self.turkish_flag.set_env_hour(self.env_hour);
             self.turkish_flag.step(dt);
+        }
+        if self.is_lull_focus_theme() {
+            self.lull_focus.set_low_mode(self.low_mode);
+            self.lull_focus.set_env_hour(self.env_hour);
+            let a_lvl = if self.audio.is_active() { self.audio.level() } else { 0.0 };
+            self.lull_focus.step(dt, a_lvl, playing, self.media.active);
+            for ev in self.lull_focus.drain_events() {
+                self.outbox.push_back(ev);
+            }
         }
     }
 
@@ -2831,6 +2942,7 @@ impl AppState {
             self.ascii_lotus.handle_mouse(3, 0.0, 0.0);
             self.ascii_cat_knight.handle_mouse(3, 0.0, 0.0);
             self.turkish_flag.handle_mouse(3, 0.0, 0.0);
+            self.lull_focus.handle_mouse(3, 0.0, 0.0, self.media.active);
             return false;
         }
         self.pointer_x = x;
@@ -2992,6 +3104,17 @@ impl AppState {
         }
         if self.is_turkish_flag_theme() {
             return self.turkish_flag.handle_mouse(kind, x, y);
+        }
+        if self.is_lull_focus_theme() {
+            let (handled, rects_changed) =
+                self.lull_focus.handle_mouse(kind, x, y, self.media.active);
+            for ev in self.lull_focus.drain_events() {
+                self.outbox.push_back(ev);
+            }
+            if rects_changed {
+                self.emit_ui_rects();
+            }
+            return handled;
         }
 
         if kind == 0 {

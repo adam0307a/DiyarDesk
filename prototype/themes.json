@@ -5127,6 +5127,206 @@
           }
         }
       ]
+    },
+    {
+      "id": "lull-focus",
+      "adaptive": true,
+      "name": "Lull Sıvı Odak · (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 sıvı Soft-UI derin çalışma ortamı: tek bir porselen damladan eriyip bölünen dokunsal kartlar, canlı odak sayacı, 3B mercan metaball müzik kartı, sürüklenebilir ambiyans tüpü, 4·7·8 nefes çukuru, Rahatsız Etme anahtarı ve günlük seri halkası.",
+      "page": "lull-focus.html",
+      "status": "ready",
+      "product": "free",
+      "memoryTier": "light",
+      "thumb": "url(thumbs/lull-focus.webp?v=a9257ac5a0) center / cover no-repeat, radial-gradient(circle at 64% 58%, rgba(255,107,53,0.44) 0%, transparent 40%), radial-gradient(circle at 34% 38%, rgba(255,255,255,0.85) 0%, transparent 46%), linear-gradient(155deg, #edf1ef 0%, #e4e9e6 55%, #d6deda 100%)",
+      "groups": [
+        {
+          "name": "Yüzey ve Masaüstü Düzeni",
+          "params": [
+            {
+              "key": "layout",
+              "label": "Masaüstü Düzeni",
+              "hint": "Geniş masaüstü bento ızgarası, klasik dikey sütun, sağ kenar yerleşimi veya sade mod",
+              "options": [
+                "Masaüstü Bento",
+                "Klasik Dikey Sütun",
+                "Sağ Kenar Dock",
+                "Sade (Odak + Saat)"
+              ],
+              "values": [
+                "bento",
+                "stack",
+                "rightDock",
+                "minimal"
+              ],
+              "default": "bento"
+            },
+            {
+              "key": "surfaceTone",
+              "label": "Yüzey Tonu",
+              "hint": "Porselen adaçayı, sıcak yulaf, koyu arduvaz veya saate göre otomatik geçiş",
+              "options": [
+                "Porselen Adaçayı",
+                "Sıcak Yulaf",
+                "Koyu Arduvaz",
+                "Otomatik (Saat)"
+              ],
+              "values": [
+                "porcelain",
+                "warmOat",
+                "softSlate",
+                "auto"
+              ],
+              "default": "porcelain"
+            },
+            {
+              "key": "accentTone",
+              "label": "Sıvı Vurgu Rengi",
+              "hint": "Odak hapı, 3B metaball, nefes halkası ve ambiyans sıvısının vurgu rengi",
+              "options": [
+                "Mercan Turuncu",
+                "Sıcak Kehribar",
+                "Adaçayı Nane",
+                "Kobalt Mavi"
+              ],
+              "values": [
+                "coral",
+                "amber",
+                "mint",
+                "cobalt"
+              ],
+              "default": "coral"
+            },
+            {
+              "key": "widgetScale",
+              "label": "Kart Ölçeği",
+              "hint": "Tüm Lull kart kümesinin masaüstündeki boyutu",
+              "min": 0.75,
+              "max": 1.35,
+              "step": 0.05,
+              "default": 1.0,
+              "format": "times"
+            }
+          ]
+        },
+        {
+          "name": "Odak ve Sıvı Etkileşim",
+          "params": [
+            {
+              "key": "liquidMorph",
+              "label": "Sıvı Bölünme Açılışı",
+              "hint": "Açılışta ve yenile düğmesine tıklandığında kartların tek damladan eriyip bölünmesi",
+              "min": 0,
+              "max": 1,
+              "step": 1,
+              "default": 1
+            },
+            {
+              "key": "speed",
+              "label": "Sıvı Akış Hızı",
+              "hint": "Metaball akışı, sıvı dalgası ve açılış animasyonunun temposu",
+              "min": 0.3,
+              "max": 2.0,
+              "step": 0.05,
+              "default": 1.0,
+              "format": "times"
+            },
+            {
+              "key": "focusMinutes",
+              "label": "Odak Blok Süresi",
+              "hint": "Odak sayacı halkasının hedef süresi",
+              "options": [
+                "25 dk",
+                "45 dk",
+                "60 dk"
+              ],
+              "values": [
+                "25",
+                "45",
+                "60"
+              ],
+              "default": "45"
+            },
+            {
+              "key": "clock24",
+              "label": "24 Saat Biçimi",
+              "hint": "Kart üzerindeki saati 24 saat veya AM/PM biçiminde göster",
+              "min": 0,
+              "max": 1,
+              "step": 1,
+              "default": 0
+            },
+            {
+              "key": "iconCradles",
+              "label": "Simge Yuvaları",
+              "hint": "Masaüstü simgelerinin altında yumuşak gömülü veya kabartmalı yuvalar",
+              "options": [
+                "Gömülü Çukur",
+                "Kabartmalı Karo",
+                "Kapalı"
+              ],
+              "values": [
+                "recessed",
+                "raised",
+                "off"
+              ],
+              "default": "recessed"
+            },
+            {
+              "key": "adaptive",
+              "label": "Simgelerden Kaçın",
+              "hint": "Simge kümesi tespit edildiğinde kart kümesini boş alana kaydırır",
+              "min": 0,
+              "max": 1,
+              "step": 1,
+              "default": 1
+            }
+          ]
+        }
+      ],
+      "category": "widgets",
+      "presets": [
+        {
+          "id": "lull-porcelain",
+          "name": "Lull Porselen",
+          "values": {
+            "layout": "bento",
+            "surfaceTone": "porcelain",
+            "accentTone": "coral",
+            "liquidMorph": 1,
+            "focusMinutes": "45"
+          }
+        },
+        {
+          "id": "vertical-classic",
+          "name": "Dikey Klasik",
+          "values": {
+            "layout": "stack",
+            "surfaceTone": "porcelain",
+            "accentTone": "coral",
+            "liquidMorph": 1
+          }
+        },
+        {
+          "id": "midnight-slate",
+          "name": "Gece Arduvazı",
+          "values": {
+            "layout": "bento",
+            "surfaceTone": "softSlate",
+            "accentTone": "amber",
+            "clock24": 1
+          }
+        },
+        {
+          "id": "warm-studio",
+          "name": "Sıcak Stüdyo",
+          "values": {
+            "layout": "rightDock",
+            "surfaceTone": "warmOat",
+            "accentTone": "mint",
+            "focusMinutes": "25"
+          }
+        }
+      ]
     }
   ]
 }

@@ -24,7 +24,7 @@ public enum NativeGlSupport {
         "aurora", "polarnight", "quietsnow", "winter", "neumorph", "claymorph", "neobrutalism",
         "voxelcraft", "papercut", "istanbul", "software-world", "rift", "strike", "pocket", "roach",
         "ai-mascots", "cat-shore", "persephone", "eye-within-words", "cosmic-eye",
-        "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight", "turkish-flag"
+        "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight", "turkish-flag", "lull-focus"
     ]
 
     public static let nativeGlOnlyPages: Set<String> = [
@@ -39,7 +39,8 @@ public enum NativeGlSupport {
         "ascii-shark.html",
         "ascii-lotus.html",
         "ascii-cat-knight.html",
-        "turkish-flag.html"
+        "turkish-flag.html",
+        "lull-focus.html"
     ]
 
     public static let avFoundationVideoExts: Set<String> = ["mp4", "mov", "m4v"]

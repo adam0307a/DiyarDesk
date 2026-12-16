@@ -79,10 +79,11 @@ WallpaperItem {
         "ascii-shark": true,
         "ascii-lotus": true,
         "ascii-cat-knight": true,
-        "turkish-flag": true
+        "turkish-flag": true,
+        "lull-focus": true
     })
 
-    readonly property bool isGlOnlyTheme: theme === "material-impulse-gl" || theme === "ai-mascots" || theme === "cat-shore" || theme === "persephone" || theme === "eye-within-words" || theme === "cosmic-eye" || theme === "ascii-clownfish" || theme === "ascii-jellyfish" || theme === "ascii-shark" || theme === "ascii-lotus" || theme === "ascii-cat-knight" || theme === "turkish-flag"
+    readonly property bool isGlOnlyTheme: theme === "material-impulse-gl" || theme === "ai-mascots" || theme === "cat-shore" || theme === "persephone" || theme === "eye-within-words" || theme === "cosmic-eye" || theme === "ascii-clownfish" || theme === "ascii-jellyfish" || theme === "ascii-shark" || theme === "ascii-lotus" || theme === "ascii-cat-knight" || theme === "turkish-flag" || theme === "lull-focus"
     readonly property bool wantNativeGl: !nativeGlFailed && (isGlOnlyTheme || (rustOpenGl && !!nativeGlThemes[theme]))
 
     onShowingDesktopChanged: pauseEvalTimer.restart()

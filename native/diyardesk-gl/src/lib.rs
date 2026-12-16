@@ -18,6 +18,7 @@ mod glade;
 mod icon_islands;
 mod istanbul;
 mod liquidglass;
+mod lull_focus;
 mod meadow;
 mod neobrutalism;
 mod neumorph;
@@ -39,6 +40,7 @@ mod studio_glass;
 mod text;
 mod themes;
 mod thinking_orbs;
+mod transition;
 mod turkish_flag;
 mod zen_archipelago;
 mod voxelcraft;
@@ -103,6 +105,7 @@ pub const NATIVE_GL_THEMES: &[&str] = &[
     "ascii-lotus",
     "ascii-cat-knight",
     "turkish-flag",
+    "lull-focus",
 ];
 
 fn apply_low_mode_to_state(st: &mut AppState, is_low: bool) {
@@ -124,6 +127,7 @@ fn apply_low_mode_to_state(st: &mut AppState, is_low: bool) {
     st.ascii_lotus.set_low_mode(is_low);
     st.ascii_cat_knight.set_low_mode(is_low);
     st.turkish_flag.set_low_mode(is_low);
+    st.lull_focus.set_low_mode(is_low);
 }
 
 fn flip_rgba_vertical(src: &[u8], dst: &mut [u8], width: usize, height: usize) {
@@ -219,7 +223,7 @@ pub unsafe extern "C" fn ddgl_create(
 
         let mut last = Instant::now();
         while !stop_bg.load(Ordering::Relaxed) {
-            let (paused, low_mode) = {
+            let (paused, low_mode, transitioning) = {
                 if let Ok(mut guard) = st_bg.lock() {
                     let now = Instant::now();
                     let dt = now.duration_since(last).as_secs_f32().min(0.08);
@@ -231,13 +235,13 @@ pub unsafe extern "C" fn ddgl_create(
                             ctx.swap();
                         }
                     }
-                    (guard.paused, guard.low_mode)
+                    (guard.paused, guard.low_mode, guard.transition_active)
                 } else {
-                    (true, true)
+                    (true, true, false)
                 }
             };
 
-            let sleep_ms = if paused { 120 } else if low_mode { 62 } else { 28 };
+            let sleep_ms = if paused { 120 } else if transitioning { 14 } else if low_mode { 62 } else { 28 };
             thread::sleep(Duration::from_millis(sleep_ms));
         }
 
@@ -2633,6 +2637,158 @@ mod tests {
             DestroyWindow(hwnd);
         }
     }
+
+    #[test]
+    fn test_swww_transitions_gpu() {
+        unsafe {
+            let hinst = GetModuleHandleA(std::ptr::null());
+            let cls = b"DiyarGlTransitionTest\0";
+            let wc = WNDCLASSA {
+                style: 0x0020,
+                lpfnWndProc: Some(DefWindowProcA),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: hinst,
+                hIcon: std::ptr::null_mut(),
+                hCursor: std::ptr::null_mut(),
+                hbrBackground: std::ptr::null_mut(),
+                lpszMenuName: std::ptr::null(),
+                lpszClassName: cls.as_ptr(),
+            };
+            RegisterClassA(&wc);
+            let (pw, ph) = (320i32, 180i32);
+            let hwnd = CreateWindowExA(
+                0,
+                cls.as_ptr(),
+                b"trtest\0".as_ptr(),
+                WS_POPUP,
+                0,
+                0,
+                64,
+                64,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                hinst,
+                std::ptr::null(),
+            );
+            assert!(!hwnd.is_null(), "CreateWindowExA failed");
+            let ctx = WglContext::create(hwnd).expect("WglContext::create failed");
+            assert!(ctx.make_current(), "make_current failed");
+            let gl = GlFns::load().expect("GlFns::load failed");
+
+            let mut fbo = 0u32;
+            let mut tex = 0u32;
+            let mut depth_rb = 0u32;
+            (gl.GenFramebuffers)(1, &mut fbo);
+            (gl.GenTextures)(1, &mut tex);
+            (gl.BindTexture)(gl::GL_TEXTURE_2D, tex);
+            (gl.TexImage2D)(
+                gl::GL_TEXTURE_2D,
+                0,
+                gl::GL_RGBA8 as gl::GLint,
+                pw,
+                ph,
+                0,
+                gl::GL_RGBA,
+                gl::GL_UNSIGNED_BYTE,
+                std::ptr::null(),
+            );
+            (gl.TexParameteri)(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_MIN_FILTER, gl::GL_LINEAR as gl::GLint);
+            (gl.TexParameteri)(gl::GL_TEXTURE_2D, gl::GL_TEXTURE_MAG_FILTER, gl::GL_LINEAR as gl::GLint);
+            (gl.GenRenderbuffers)(1, &mut depth_rb);
+            (gl.BindRenderbuffer)(gl::GL_RENDERBUFFER, depth_rb);
+            (gl.RenderbufferStorage)(gl::GL_RENDERBUFFER, gl::GL_DEPTH_COMPONENT24, pw, ph);
+            (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, fbo);
+            (gl.FramebufferTexture2D)(gl::GL_FRAMEBUFFER, gl::GL_COLOR_ATTACHMENT0, gl::GL_TEXTURE_2D, tex, 0);
+            (gl.FramebufferRenderbuffer)(gl::GL_FRAMEBUFFER, gl::GL_DEPTH_ATTACHMENT, gl::GL_RENDERBUFFER, depth_rb);
+            assert_eq!((gl.CheckFramebufferStatus)(gl::GL_FRAMEBUFFER), gl::GL_FRAMEBUFFER_COMPLETE);
+
+            let mut renderer = Renderer::new(&gl).expect("Renderer::new failed");
+            let mut st = AppState::new(pw, ph, 1.0);
+            st.sync_bake = true;
+            let mut buf_beach = vec![0u8; (pw * ph * 4) as usize];
+            let mut buf_aurora = vec![0u8; (pw * ph * 4) as usize];
+            let mut buf_mid = vec![0u8; (pw * ph * 4) as usize];
+
+            // Capture baseline beach & aurora frames
+            st.set_theme("beach");
+            st.step(0.033);
+            {
+                let _g = DefaultFboGuard::new(fbo);
+                (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                renderer.render(&gl, &mut st);
+                (gl.Finish)();
+                (gl.ReadPixels)(0, 0, pw, ph, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, buf_beach.as_mut_ptr() as *mut c_void);
+            }
+
+            st.set_theme("aurora");
+            st.step(0.033);
+            {
+                let _g = DefaultFboGuard::new(fbo);
+                (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                renderer.render(&gl, &mut st);
+                (gl.Finish)();
+                (gl.ReadPixels)(0, 0, pw, ph, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, buf_aurora.as_mut_ptr() as *mut c_void);
+            }
+
+            let modes = ["grow", "wipe", "wave", "outer", "center", "fade"];
+            for (idx, mode) in modes.iter().enumerate() {
+                while (gl.GetError)() != gl::GL_NO_ERROR {}
+                let target = if idx % 2 == 0 { "beach" } else { "aurora" };
+                let msg = format!(
+                    r#"{{"t":"theme","id":"{}","transition":{{"kind":"{}","duration":0.40,"dir":1}}}}"#,
+                    target, mode
+                );
+                st.handle_json(&msg);
+                st.step(0.05);
+                {
+                    let _g = DefaultFboGuard::new(fbo);
+                    (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                    renderer.render(&gl, &mut st);
+                    assert_eq!((gl.GetError)(), gl::GL_NO_ERROR, "GL error at start of {mode}");
+                }
+                assert!(st.transition_active, "transition should be active for {mode}");
+
+                // Advance to mid-transition (~0.20s of 0.40s)
+                for _ in 0..3 {
+                    st.step(0.05);
+                    let _g = DefaultFboGuard::new(fbo);
+                    (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                    renderer.render(&gl, &mut st);
+                }
+                {
+                    let _g = DefaultFboGuard::new(fbo);
+                    (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                    assert_eq!((gl.GetError)(), gl::GL_NO_ERROR, "GL error at mid of {mode}");
+                    (gl.Finish)();
+                    (gl.ReadPixels)(0, 0, pw, ph, gl::GL_RGBA, gl::GL_UNSIGNED_BYTE, buf_mid.as_mut_ptr() as *mut c_void);
+                }
+                let non_zero = buf_mid.chunks_exact(4).filter(|p| p[0] > 4 || p[1] > 4 || p[2] > 4).count();
+                assert!(non_zero > 500, "Mid transition frame blank for {mode}");
+                let diff_beach = buf_mid.iter().zip(buf_beach.iter()).filter(|(a, b)| a.abs_diff(**b) > 8).count();
+                let diff_aurora = buf_mid.iter().zip(buf_aurora.iter()).filter(|(a, b)| a.abs_diff(**b) > 8).count();
+                assert!(diff_beach > 100 && diff_aurora > 100, "Mid frame did not blend for {mode}");
+
+                // Advance past duration (0.40s) -> transition must complete & free FBOs
+                for _ in 0..6 {
+                    st.step(0.05);
+                    let _g = DefaultFboGuard::new(fbo);
+                    (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+                    renderer.render(&gl, &mut st);
+                    assert_eq!((gl.GetError)(), gl::GL_NO_ERROR, "GL error finishing {mode}");
+                }
+                assert!(!st.transition_active, "transition should finish and free FBOs for {mode}");
+            }
+
+            renderer.destroy(&gl);
+            (gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
+            (gl.DeleteRenderbuffers)(1, &depth_rb);
+            (gl.DeleteTextures)(1, &tex);
+            (gl.DeleteFramebuffers)(1, &fbo);
+            drop(ctx);
+            DestroyWindow(hwnd);
+        }
+    }
 }
 
 #[cfg(all(test, not(target_os = "windows")))]
@@ -2883,6 +3039,7 @@ mod linux_tests {
             check_renderer!("ascii-lab", crate::ascii_lab::AsciiLabRenderer);
             check_renderer!("ascii-cat-knight", crate::ascii_cat_knight::AsciiCatKnightRenderer);
             check_renderer!("turkish-flag", crate::turkish_flag::TurkishFlagRenderer);
+            check_renderer!("lull-focus", crate::lull_focus::LullFocusRenderer);
             check_renderer!("custom-glsl", crate::custom_glsl::CustomGlslRenderer);
 
             // 3. Resolved fallback shaders for all themes under GLSL ES 3.00
@@ -3105,6 +3262,7 @@ mod linux_tests {
                 "ascii-lotus",
                 "ascii-cat-knight",
                 "turkish-flag",
+                "lull-focus",
             ];
             let mut rgba = vec![0u8; (ew * eh * 4) as usize];
             for tid in fallback_sensitive {
@@ -3228,6 +3386,7 @@ mod thumb_gen_tests {
             ("ascii-lotus", 50, ""),
             ("ascii-cat-knight", 50, ""),
             ("turkish-flag", 36, r#"{"t":"settings","v":{"wind":1.15}}"#),
+            ("lull-focus", 90, ""),
         ];
 
         unsafe {

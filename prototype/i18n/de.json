@@ -257,6 +257,42 @@
     "iconIslands": "Smarte Symbol-Inseln",
     "iconIslandsTitle": "Benachbarte Desktop-Symbole für adaptives Rust-OpenGL-Gelände zu kompakten Inseln gruppieren",
     "trayNextTheme": "Nächstes Thema",
+    "trayThemeSwitcher": "Themen-Wechsler (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Caelestia-Desktop-Shell mit Leiste, Dashboard, Launcher, OSD und Sitzungsmenü aktivieren",
+    "caelestiaBannerDesc": "Hyprland/Quickshell-inspirierte Seitenleiste, Kontrollzentrum, App-Launcher (Ctrl+Alt+Space), OSD & Sitzungsmenü über jedem Hintergrundbild.",
+    "caelestiaCardBadge": "Desktop-Shell",
+    "caelestiaPillLinux": "Linux Rice · Shell",
+    "caelestiaOpenDash": "Dashboard",
+    "caelestiaOpenLauncher": "Launcher",
+    "caelestiaOpenSession": "Sitzung",
+    "caelestiaSchemeLabel": "Farbpalette",
+    "caelestiaWsHotkeyLabel": "Arbeitsbereich",
+    "caelestiaWsOff": "Aus",
+    "caelestiaOpenUtil": "Werkzeuge",
+    "caelestiaHideTaskbar": "Taskleiste ausblenden",
+    "caelestiaHideTaskbarTitle": "Windows-Taskleiste bei aktivierter Caelestia Shell ausblenden (wird beim Beenden wiederhergestellt)",
+    "caelestiaWinKey": "Win-Taste -> Launcher",
+    "caelestiaWinKeyTitle": "Öffnet den Caelestia App-Launcher bei kurzem Druck der Windows-Taste (Win+E, Win+R, Win+L bleiben erhalten)",
+    "switcherTitle": "Themen-Wechsler",
+    "switcherSearchHint": "Zum Suchen tippen",
+    "switcherNoMatch": "Keine passenden Themen",
+    "switcherActive": "AKTIV",
+    "switcherHintArrows": "← → Wählen",
+    "switcherHintEffect": "↑ ↓ Effekt",
+    "switcherHintPreview": "Leertaste Vorschau",
+    "switcherHintApply": "Enter Anwenden",
+    "switcherHintClose": "Esc Schließen",
+    "transitionTitle": "Rust OpenGL Themen-Übergang (swww-Stil)",
+    "transitionGrow": "Übergang: Grow",
+    "transitionWipe": "Übergang: Wipe",
+    "transitionWave": "Übergang: Wave",
+    "transitionOuter": "Übergang: Outer",
+    "transitionCenter": "Übergang: Center",
+    "transitionFade": "Übergang: Fade",
+    "transitionRandom": "Übergang: Zufall",
+    "transitionNone": "Übergang: Aus",
     "ramCompareTitle": "Warum ist DiyarDesk so sparsam?",
     "ramCompareCurrent": "DiyarDesk aktuell: {mb} MB RAM",
     "ramCompareBrowser": "Typischer Browser-Hintergrund: ~{mb} MB",
@@ -2384,6 +2420,90 @@
           "label": "Symbol-Ausweichen",
           "hint": "Der Umhang reagiert sanft auf Desktop-Symbole"
         }
+      }
+    },
+    "lull-focus": {
+      "name": "Lull Liquid Focus · (Rust)",
+      "desc": "Nativer Rust + OpenGL 3.3 Liquid Soft-UI Fokus-Begleiter: taktile Porzellankarten, die aus einem Tropfen schmelzen und sich teilen, Fokus-Timer, 3D-Korallen-Metaball-Soundkarte, ziehbare Ambience-Säule, 4-7-8 Atemkrater, DND-Schalter und Streak-Ring.",
+      "groups": [
+        "Oberfläche & Desktop-Layout",
+        "Fokus & Flüssige Interaktion"
+      ],
+      "params": {
+        "layout": {
+          "label": "Desktop-Layout",
+          "hint": "Breites Bento-Layout, klassische vertikale Spalte, rechtes Dock oder Minimal",
+          "options": [
+            "Desktop Bento",
+            "Klassische Spalte",
+            "Rechtes Dock",
+            "Minimal (Fokus + Uhr)"
+          ]
+        },
+        "surfaceTone": {
+          "label": "Oberflächenton",
+          "hint": "Porzellan-Salbei, warmer Hafer, dunkler Schiefer oder automatisch nach Uhrzeit",
+          "options": [
+            "Porzellan-Salbei",
+            "Warmer Hafer",
+            "Dunkler Schiefer",
+            "Automatisch (Zeit)"
+          ]
+        },
+        "accentTone": {
+          "label": "Flüssig-Akzent",
+          "hint": "Akzentfarbe für Fokus-Pille, 3D-Metaballs, Ambience-Säule und Atemkugel",
+          "options": [
+            "Korallenorange",
+            "Warmer Bernstein",
+            "Salbeiminze",
+            "Kobaltblau"
+          ]
+        },
+        "widgetScale": {
+          "label": "Kartengröße",
+          "hint": "Gesamtgröße des Lull-Kartenclusters auf dem Desktop"
+        },
+        "liquidMorph": {
+          "label": "Flüssige Teilungs-Animation",
+          "hint": "Schmilzt und teilt alle Karten beim Start aus einem Porzellantropfen"
+        },
+        "speed": {
+          "label": "Fließgeschwindigkeit",
+          "hint": "Tempo von Metaballs, Flüssigkeitswelle und Teilungsanimation"
+        },
+        "focusMinutes": {
+          "label": "Fokusblock-Dauer",
+          "hint": "Zieldauer für das runde Fokus-Zifferblatt",
+          "options": [
+            "25 Min.",
+            "45 Min.",
+            "60 Min."
+          ]
+        },
+        "clock24": {
+          "label": "24-Stunden-Uhr",
+          "hint": "Uhrzeit im 24-Stunden-Format statt AM/PM anzeigen"
+        },
+        "iconCradles": {
+          "label": "Symbol-Vertiefungen",
+          "hint": "Sanfte eingelassene Mulden oder erhabene Kacheln unter Desktop-Symbolen",
+          "options": [
+            "Eingelassen",
+            "Erhaben",
+            "Aus"
+          ]
+        },
+        "adaptive": {
+          "label": "Desktop-Symbolen ausweichen",
+          "hint": "Verschiebt das Cluster in freien Bereich, wenn Symbole seitlich gruppiert sind"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull Porzellan",
+        "vertical-classic": "Vertikal Klassisch",
+        "midnight-slate": "Mitternachts-Schiefer",
+        "warm-studio": "Warmes Studio"
       }
     }
   }

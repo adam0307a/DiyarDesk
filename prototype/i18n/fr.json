@@ -257,6 +257,42 @@
     "iconIslands": "Îlots d’icônes intelligents",
     "iconIslandsTitle": "Regrouper les icônes de bureau proches en îlots cohérents pour le relief adaptatif Rust OpenGL",
     "trayNextTheme": "Thème suivant",
+    "trayThemeSwitcher": "Sélecteur de thème (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Activer le shell Caelestia (barre latérale, tableau de bord, lanceur, OSD et session)",
+    "caelestiaBannerDesc": "Barre latérale, centre de contrôle, lanceur d'apps (Ctrl+Alt+Space), OSD et session inspirés de Hyprland/Quickshell au-dessus de tout fond d'écran.",
+    "caelestiaCardBadge": "Shell bureau",
+    "caelestiaPillLinux": "Linux Rice · Shell",
+    "caelestiaOpenDash": "Tableau de bord",
+    "caelestiaOpenLauncher": "Lanceur",
+    "caelestiaOpenSession": "Session",
+    "caelestiaSchemeLabel": "Palette",
+    "caelestiaWsHotkeyLabel": "Espace",
+    "caelestiaWsOff": "Désactivé",
+    "caelestiaOpenUtil": "Outils",
+    "caelestiaHideTaskbar": "Masquer la barre",
+    "caelestiaHideTaskbarTitle": "Masque la barre des tâches Windows lorsque Caelestia Shell est actif (restaurée à la fermeture)",
+    "caelestiaWinKey": "Touche Win -> Lanceur",
+    "caelestiaWinKeyTitle": "Ouvre le lanceur Caelestia en appuyant seul sur la touche Windows (Win+E, Win+R, Win+L restent fonctionnels)",
+    "switcherTitle": "Sélecteur de thème",
+    "switcherSearchHint": "Taper pour rechercher",
+    "switcherNoMatch": "Aucun thème correspondant",
+    "switcherActive": "ACTIF",
+    "switcherHintArrows": "← → Choisir",
+    "switcherHintEffect": "↑ ↓ Effet",
+    "switcherHintPreview": "Espace Aperçu",
+    "switcherHintApply": "Entrée Appliquer",
+    "switcherHintClose": "Échap Fermer",
+    "transitionTitle": "Animation de transition Rust OpenGL (style swww)",
+    "transitionGrow": "Transition : Grow",
+    "transitionWipe": "Transition : Wipe",
+    "transitionWave": "Transition : Wave",
+    "transitionOuter": "Transition : Outer",
+    "transitionCenter": "Transition : Center",
+    "transitionFade": "Transition : Fondu",
+    "transitionRandom": "Transition : Aléatoire",
+    "transitionNone": "Transition : Désactivée",
     "ramCompareTitle": "Pourquoi DiyarDesk est-il si léger ?",
     "ramCompareCurrent": "DiyarDesk maintenant : {mb} Mo RAM",
     "ramCompareBrowser": "Fond d'écran navigateur classique : ~{mb} Mo",
@@ -2384,6 +2420,90 @@
           "label": "Déviation par les icônes",
           "hint": "La cape contourne doucement les icônes du bureau"
         }
+      }
+    },
+    "lull-focus": {
+      "name": "Lull Focus Liquide · (Rust)",
+      "desc": "Compagnon de travail profond Soft-UI liquide natif Rust + OpenGL 3.3 : cartes en porcelaine qui fondent et se scindent d'une seule goutte, minuteur circulaire, carte sonore metaballs 3D corail, colonne d'ambiance glissable, respiration 4-7-8, NPD et série.",
+      "groups": [
+        "Surface et disposition",
+        "Focus et interaction liquide"
+      ],
+      "params": {
+        "layout": {
+          "label": "Disposition bureau",
+          "hint": "Grille bento large, colonne verticale classique, ancrage à droite ou minimal",
+          "options": [
+            "Bento bureau",
+            "Colonne classique",
+            "Ancrage droit",
+            "Minimal (Focus + Heure)"
+          ]
+        },
+        "surfaceTone": {
+          "label": "Ton de surface",
+          "hint": "Porcelaine sauge, avoine chaude, ardoise douce ou automatique selon l'heure",
+          "options": [
+            "Porcelaine sauge",
+            "Avoine chaude",
+            "Ardoise douce",
+            "Automatique (Heure)"
+          ]
+        },
+        "accentTone": {
+          "label": "Accent liquide",
+          "hint": "Couleur lumineuse pour la pilule focus, les metaballs 3D et l'ambiance",
+          "options": [
+            "Corail vif",
+            "Ambre chaud",
+            "Menthe sauge",
+            "Bleu cobalt"
+          ]
+        },
+        "widgetScale": {
+          "label": "Échelle des cartes",
+          "hint": "Taille globale de l'ensemble Lull sur le bureau"
+        },
+        "liquidMorph": {
+          "label": "Ouverture par fusion liquide",
+          "hint": "Fait fondre et se séparer toutes les cartes depuis une goutte unique"
+        },
+        "speed": {
+          "label": "Vitesse du fluide",
+          "hint": "Rythme des metaballs, vagues liquides et séparation"
+        },
+        "focusMinutes": {
+          "label": "Durée du bloc focus",
+          "hint": "Durée cible du cadran de concentration",
+          "options": [
+            "25 min",
+            "45 min",
+            "60 min"
+          ]
+        },
+        "clock24": {
+          "label": "Horloge 24h",
+          "hint": "Afficher l'heure au format 24h au lieu d'AM/PM"
+        },
+        "iconCradles": {
+          "label": "Logements d'icônes",
+          "hint": "Alvéoles creusées ou tuiles en relief sous les icônes du bureau",
+          "options": [
+            "Alvéole creusée",
+            "Tuile en relief",
+            "Désactivé"
+          ]
+        },
+        "adaptive": {
+          "label": "Éviter les icônes",
+          "hint": "Décale les cartes vers l'espace libre si les icônes sont regroupées sur un côté"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull Porcelaine",
+        "vertical-classic": "Colonne classique",
+        "midnight-slate": "Ardoise nocturne",
+        "warm-studio": "Studio chaud"
       }
     }
   }

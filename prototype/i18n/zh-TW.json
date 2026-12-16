@@ -257,6 +257,42 @@
     "iconIslands": "智慧圖示島",
     "iconIslandsTitle": "將相鄰的桌面圖示聚合成整體島嶼區域，用於 Rust OpenGL 自適應地形互動",
     "trayNextTheme": "下一個主題",
+    "trayThemeSwitcher": "主題切換器 (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "啟用 Caelestia 風格側邊欄、儀表板、啟動器、OSD 與會話桌面殼",
+    "caelestiaBannerDesc": "仿 Hyprland/Quickshell 的左側欄、控制中心、應用啟動器（Ctrl+Alt+Space）、OSD 與會話桌面殼，可疊加於任意桌布上方。",
+    "caelestiaCardBadge": "桌面殼",
+    "caelestiaPillLinux": "Linux 桌面美化 · Shell",
+    "caelestiaOpenDash": "儀表板",
+    "caelestiaOpenLauncher": "啟動器",
+    "caelestiaOpenSession": "電源會話",
+    "caelestiaSchemeLabel": "配色方案",
+    "caelestiaWsHotkeyLabel": "工作區快捷鍵",
+    "caelestiaWsOff": "關閉",
+    "caelestiaOpenUtil": "實用工具",
+    "caelestiaHideTaskbar": "隱藏工作列",
+    "caelestiaHideTaskbarTitle": "啟用 Caelestia Shell 時隱藏 Windows 工作列（離開時自動恢復）",
+    "caelestiaWinKey": "Win 鍵 -> 啟動器",
+    "caelestiaWinKeyTitle": "單按 Windows 鍵時開啟 Caelestia 應用啟動器（Win+E、Win+R、Win+L 等組合鍵保持正常）",
+    "switcherTitle": "主題切換器",
+    "switcherSearchHint": "輸入關鍵字搜尋",
+    "switcherNoMatch": "沒有符合的主題",
+    "switcherActive": "目前",
+    "switcherHintArrows": "← → 切換",
+    "switcherHintEffect": "↑ ↓ 特效",
+    "switcherHintPreview": "空白鍵 預覽",
+    "switcherHintApply": "Enter 套用",
+    "switcherHintClose": "Esc 關閉",
+    "transitionTitle": "Rust OpenGL 主題切換動畫（swww 風格）",
+    "transitionGrow": "過渡：擴散 (Grow)",
+    "transitionWipe": "過渡：掃掠 (Wipe)",
+    "transitionWave": "過渡：波浪 (Wave)",
+    "transitionOuter": "過渡：收縮 (Outer)",
+    "transitionCenter": "過渡：中心 (Center)",
+    "transitionFade": "過渡：淡入 (Fade)",
+    "transitionRandom": "過渡：隨機",
+    "transitionNone": "過渡：關閉",
     "ramCompareTitle": "為什麼 DiyarDesk 如此輕量？",
     "ramCompareCurrent": "目前 DiyarDesk：{mb} MB 記憶體",
     "ramCompareBrowser": "典型瀏覽器核心桌布：~{mb} MB",
@@ -2384,6 +2420,90 @@
           "label": "圖示風場避讓",
           "hint": "披風布料輕柔繞開桌面圖示並保持背景可讀"
         }
+      }
+    },
+    "lull-focus": {
+      "name": "Lull 液態專注 · (Rust)",
+      "desc": "原生 Rust + OpenGL 3.3 液態 Soft-UI 深度工作桌面伴侶：從一滴瓷白液滴融化分裂而成的觸感卡片、即時專注計時錶盤、3D 珊瑚融球音景卡、可拖曳環境音液柱、4-7-8 呼吸凹槽、勿擾開關與連續紀錄環。",
+      "groups": [
+        "材質與桌面版面",
+        "專注與液態互動"
+      ],
+      "params": {
+        "layout": {
+          "label": "桌面版面",
+          "hint": "寬螢幕雙欄 Bento、經典直向堆疊、右側停靠或極簡模式",
+          "options": [
+            "桌面 Bento",
+            "經典直向堆疊",
+            "右側停靠",
+            "極簡（專注+時鐘）"
+          ]
+        },
+        "surfaceTone": {
+          "label": "表面色調",
+          "hint": "青瓷鼠尾草、暖燕麥、柔暗石板或依本地時間自動切換",
+          "options": [
+            "青瓷鼠尾草",
+            "暖燕麥",
+            "柔暗石板",
+            "自動（時間）"
+          ]
+        },
+        "accentTone": {
+          "label": "液態強調色",
+          "hint": "專注膠囊、3D 融球、環境音液柱與呼吸光球的高亮色調",
+          "options": [
+            "珊瑚橙",
+            "暖琥珀",
+            "鼠尾草薄荷",
+            "鈷藍"
+          ]
+        },
+        "widgetScale": {
+          "label": "元件縮放",
+          "hint": "桌面上整組 Lull 卡片的整體比例"
+        },
+        "liquidMorph": {
+          "label": "液滴分裂開場",
+          "hint": "啟動或點擊重播時從單一液滴融化並分裂出全部卡片"
+        },
+        "speed": {
+          "label": "流體節奏",
+          "hint": "融球流動、液柱晃動與分裂過渡的動畫速度"
+        },
+        "focusMinutes": {
+          "label": "專注時長",
+          "hint": "圓形專注計時錶盤的目標時長",
+          "options": [
+            "25 分鐘",
+            "45 分鐘",
+            "60 分鐘"
+          ]
+        },
+        "clock24": {
+          "label": "24 小時制",
+          "hint": "使用 24 小時制顯示時間而非 AM/PM"
+        },
+        "iconCradles": {
+          "label": "圖示托槽",
+          "hint": "在桌面圖示下方呈現柔和凹槽或微凸瓷片底座",
+          "options": [
+            "凹陷槽",
+            "微凸塊",
+            "關閉"
+          ]
+        },
+        "adaptive": {
+          "label": "避讓桌面圖示",
+          "hint": "當桌面圖示集中在單側時自動將卡片組移至空曠區域"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull 青瓷",
+        "vertical-classic": "直向經典",
+        "midnight-slate": "午夜石板",
+        "warm-studio": "暖光工作室"
       }
     }
   }

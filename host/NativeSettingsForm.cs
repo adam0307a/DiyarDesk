@@ -39,8 +39,11 @@ class NativeSettingsForm : Form
     StaticPreviewControl previewStaticCtrl;
     Label welcomeTitleLbl, welcomeBodyLbl, welcomeIconStatusLbl, welcomeRecLabel;
     TextBox searchBox;
-    CheckBox chkRustGl, chkLowMode, chkDisableAutoPause, chkFocusRules, chkIconIslands, chkSystemBridge, chkSolarSync, chkWindowAware, chkAutostart, chkAdaptive;
-    ComboBox cmbLang, cmbDisplay, cmbPlaylist;
+    CheckBox chkRustGl, chkCaelestiaShell, chkCaelestiaHideTaskbar, chkCaelestiaWinKey, chkLowMode, chkDisableAutoPause, chkFocusRules, chkIconIslands, chkSystemBridge, chkSolarSync, chkWindowAware, chkAutostart, chkAdaptive;
+    ComboBox cmbLang, cmbDisplay, cmbPlaylist, cmbTransition, cmbCaelestiaScheme, cmbCaelestiaWsHotkey;
+    const string CaelestiaCardId = "__caelestia-shell__";
+    static readonly string[] CaelestiaSchemeIds = { "caelestia", "catppuccin", "tokyonight", "nord", "gruvbox", "emerald", "light", "dynamic" };
+    static readonly string[] CaelestiaSchemeLabels = { "Caelestia Rose", "Catppuccin Mocha", "Tokyo Night", "Nord Frost", "Gruvbox Dark", "Emerald Forest", "Caelestia Light", "Dynamic Wallpaper" };
     Button btnSwitchWebView, btnDiag, btnPreviewPause, btnReseed, btnResetAll, btnClearSearch, btnExportPreset, btnImportPreset, btnImportTheme, btnRemoveTheme, btnWelcomeDismiss, btnSaveIcons, btnRestoreIcons;
     string activeCategory = "all", wizStyle = "icons", wizPrio = "light", baselineIconsSig = "";
     bool iconMoveCelebrated;
@@ -394,6 +397,14 @@ class NativeSettingsForm : Form
             }
         };
 
+        cmbTransition = MakeCombo(S(145));
+        cmbTransition.SelectedIndexChanged += delegate
+        {
+            if (suppressEvents) return;
+            if (cmbTransition.SelectedIndex >= 0 && cmbTransition.SelectedIndex < Settings.ValidTransitions.Length)
+                host.SetTransitionStyleFromUi(Settings.ValidTransitions[cmbTransition.SelectedIndex]);
+        };
+
         cmbLang = MakeCombo(S(165));
         cmbLang.SelectedIndexChanged += delegate
         {
@@ -461,6 +472,49 @@ class NativeSettingsForm : Form
             host.SetSystemBridgeFromUi(chkSystemBridge.Checked);
         };
 
+        chkCaelestiaShell = MakeCheckBox("Caelestia Shell");
+        chkCaelestiaShell.CheckedChanged += delegate
+        {
+            if (suppressEvents) return;
+            host.SetCaelestiaShellFromUi(chkCaelestiaShell.Checked);
+        };
+        cmbCaelestiaScheme = MakeCombo(S(145));
+        cmbCaelestiaScheme.Items.AddRange(CaelestiaSchemeLabels);
+        cmbCaelestiaScheme.SelectedIndexChanged += delegate
+        {
+            if (suppressEvents) return;
+            int idx = cmbCaelestiaScheme.SelectedIndex;
+            if (idx >= 0 && idx < CaelestiaSchemeIds.Length)
+                host.SetCaelestiaSchemeFromUi(CaelestiaSchemeIds[idx]);
+        };
+        cmbCaelestiaWsHotkey = MakeCombo(S(145));
+        cmbCaelestiaWsHotkey.SelectedIndexChanged += delegate
+        {
+            if (suppressEvents) return;
+            int idx = cmbCaelestiaWsHotkey.SelectedIndex;
+            if (idx >= 0 && idx < Settings.ValidCaelestiaWsHotkeys.Length)
+                host.SetCaelestiaWsHotkeyFromUi(Settings.ValidCaelestiaWsHotkeys[idx]);
+        };
+        chkCaelestiaHideTaskbar = MakeCheckBox("Hide Taskbar");
+        chkCaelestiaHideTaskbar.CheckedChanged += delegate
+        {
+            if (suppressEvents) return;
+            host.SetCaelestiaHideTaskbarFromUi(chkCaelestiaHideTaskbar.Checked);
+        };
+        chkCaelestiaWinKey = MakeCheckBox("Win Key -> Launcher");
+        chkCaelestiaWinKey.CheckedChanged += delegate
+        {
+            if (suppressEvents) return;
+            host.SetCaelestiaWinKeyFromUi(chkCaelestiaWinKey.Checked);
+        };
+#if !HAS_WPF_VIDEO
+        chkCaelestiaShell.Enabled = false;
+        cmbCaelestiaScheme.Enabled = false;
+        cmbCaelestiaWsHotkey.Enabled = false;
+        chkCaelestiaHideTaskbar.Enabled = false;
+        chkCaelestiaWinKey.Enabled = false;
+#endif
+
         chkAutostart = MakeCheckBox("Autostart");
         chkAutostart.CheckedChanged += delegate
         {
@@ -469,8 +523,14 @@ class NativeSettingsForm : Form
         };
 
         topControlsFlow.Controls.Add(chkRustGl);
+        topControlsFlow.Controls.Add(chkCaelestiaShell);
+        topControlsFlow.Controls.Add(cmbCaelestiaScheme);
+        topControlsFlow.Controls.Add(cmbCaelestiaWsHotkey);
+        topControlsFlow.Controls.Add(chkCaelestiaHideTaskbar);
+        topControlsFlow.Controls.Add(chkCaelestiaWinKey);
         topControlsFlow.Controls.Add(cmbDisplay);
         topControlsFlow.Controls.Add(cmbPlaylist);
+        topControlsFlow.Controls.Add(cmbTransition);
         topControlsFlow.Controls.Add(cmbLang);
         topControlsFlow.Controls.Add(chkSolarSync);
         topControlsFlow.Controls.Add(chkWindowAware);
@@ -1159,6 +1219,34 @@ class NativeSettingsForm : Form
                 chkSystemBridge.Text = I18n.Ui("systemBridge");
                 tip.SetToolTip(chkSystemBridge, I18n.Ui("systemBridgeTitle"));
             }
+            if (chkCaelestiaShell != null)
+            {
+                chkCaelestiaShell.Text = I18n.Ui("caelestiaShell");
+                tip.SetToolTip(chkCaelestiaShell, I18n.Ui("caelestiaShellTitle"));
+            }
+            if (cmbCaelestiaScheme != null)
+                tip.SetToolTip(cmbCaelestiaScheme, I18n.Ui("caelestiaSchemeLabel"));
+            if (cmbCaelestiaWsHotkey != null)
+            {
+                cmbCaelestiaWsHotkey.Items.Clear();
+                cmbCaelestiaWsHotkey.Items.AddRange(new object[] {
+                    I18n.Ui("caelestiaWsHotkeyLabel") + ": Alt+1..5",
+                    I18n.Ui("caelestiaWsHotkeyLabel") + ": Alt+Shift+1..5",
+                    I18n.Ui("caelestiaWsHotkeyLabel") + ": Ctrl+Alt+F1..F5",
+                    I18n.Ui("caelestiaWsHotkeyLabel") + ": " + I18n.Ui("caelestiaWsOff")
+                });
+                tip.SetToolTip(cmbCaelestiaWsHotkey, I18n.Ui("caelestiaWsHotkeyLabel"));
+            }
+            if (chkCaelestiaHideTaskbar != null)
+            {
+                chkCaelestiaHideTaskbar.Text = I18n.Ui("caelestiaHideTaskbar");
+                tip.SetToolTip(chkCaelestiaHideTaskbar, I18n.Ui("caelestiaHideTaskbarTitle"));
+            }
+            if (chkCaelestiaWinKey != null)
+            {
+                chkCaelestiaWinKey.Text = I18n.Ui("caelestiaWinKey");
+                tip.SetToolTip(chkCaelestiaWinKey, I18n.Ui("caelestiaWinKeyTitle"));
+            }
             chkAutostart.Text = I18n.Ui("autostart");
             tip.SetToolTip(chkAutostart, I18n.Ui("autostartTitle"));
             chkAdaptive.Text = I18n.Ui("adaptive");
@@ -1216,6 +1304,22 @@ class NativeSettingsForm : Form
                 I18n.Ui("playlist180"),
                 I18n.Ui("playlistSmart")
             });
+
+            if (cmbTransition != null)
+            {
+                cmbTransition.Items.Clear();
+                cmbTransition.Items.AddRange(new object[] {
+                    I18n.Ui("transitionGrow"),
+                    I18n.Ui("transitionWipe"),
+                    I18n.Ui("transitionWave"),
+                    I18n.Ui("transitionOuter"),
+                    I18n.Ui("transitionCenter"),
+                    I18n.Ui("transitionFade"),
+                    I18n.Ui("transitionRandom"),
+                    I18n.Ui("transitionNone")
+                });
+                tip.SetToolTip(cmbTransition, I18n.Ui("transitionTitle"));
+            }
 
             cmbLang.Items.Clear();
             cmbLang.Items.Add(I18n.LangDisplayName("auto"));
@@ -1382,6 +1486,29 @@ class NativeSettingsForm : Form
         try
         {
             chkRustGl.Checked = Settings.RustOpenGl;
+            if (chkCaelestiaShell != null) chkCaelestiaShell.Checked = Settings.CaelestiaShell;
+            if (cmbCaelestiaScheme != null)
+            {
+                int sIdx = Array.IndexOf(CaelestiaSchemeIds, (Settings.CaelestiaScheme ?? "caelestia").ToLowerInvariant());
+                if (sIdx < 0) sIdx = 0;
+                if (sIdx < cmbCaelestiaScheme.Items.Count) cmbCaelestiaScheme.SelectedIndex = sIdx;
+            }
+            if (cmbCaelestiaWsHotkey != null)
+            {
+                int wIdx = Array.IndexOf(Settings.ValidCaelestiaWsHotkeys, (Settings.CaelestiaWsHotkey ?? "alt").ToLowerInvariant());
+                if (wIdx < 0) wIdx = 0;
+                if (wIdx < cmbCaelestiaWsHotkey.Items.Count) cmbCaelestiaWsHotkey.SelectedIndex = wIdx;
+            }
+            if (chkCaelestiaHideTaskbar != null) chkCaelestiaHideTaskbar.Checked = Settings.CaelestiaHideTaskbar;
+            if (chkCaelestiaWinKey != null) chkCaelestiaWinKey.Checked = Settings.CaelestiaWinKey;
+            for (int i = 0; i < themeCards.Count; i++)
+            {
+                if (string.Equals(themeCards[i].ThemeId, CaelestiaCardId, StringComparison.OrdinalIgnoreCase))
+                {
+                    themeCards[i].SetSelected(Settings.CaelestiaShell);
+                    break;
+                }
+            }
             chkLowMode.Checked = Settings.LowMode;
             chkDisableAutoPause.Checked = Settings.DisableAutoPause;
             if (chkFocusRules != null) chkFocusRules.Checked = Settings.FocusRulesEnabled;
@@ -1405,6 +1532,13 @@ class NativeSettingsForm : Form
                 else pIdx = 4;
             }
             if (pIdx < cmbPlaylist.Items.Count) cmbPlaylist.SelectedIndex = pIdx;
+
+            if (cmbTransition != null)
+            {
+                int tIdx = Array.IndexOf(Settings.ValidTransitions, Settings.TransitionStyle);
+                if (tIdx < 0) tIdx = 0;
+                if (tIdx < cmbTransition.Items.Count) cmbTransition.SelectedIndex = tIdx;
+            }
 
             int lIdx = 0;
             if (Settings.Lang != "auto")
@@ -1492,6 +1626,73 @@ class NativeSettingsForm : Form
 
         Bitmap bmp = DecodeThumbScaled(fullPath, 320);
         thumbCache[fullPath] = bmp;
+        return bmp;
+    }
+
+    Bitmap GetCaelestiaCardThumb()
+    {
+        Bitmap cached;
+        if (thumbCache.TryGetValue(CaelestiaCardId, out cached) && cached != null) return cached;
+        int w = 320, h = 180;
+        var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var bg = new LinearGradientBrush(new Rectangle(0, 0, w, h), Color.FromArgb(25, 17, 20), Color.FromArgb(84, 34, 54), 32f))
+                g.FillRectangle(bg, 0, 0, w, h);
+
+            // Ambient radial glow behind dashboard card
+            using (var glow = new SolidBrush(Color.FromArgb(52, 255, 176, 202)))
+                g.FillEllipse(glow, 130, 12, 165, 135);
+
+            // Outer Hyprland/Caelestia frame & left bar
+            using (var frameBr = new SolidBrush(Color.FromArgb(230, 20, 14, 18)))
+            {
+                g.FillRectangle(frameBr, 0, 0, 34, h);
+                g.FillRectangle(frameBr, 0, 0, w, 7);
+                g.FillRectangle(frameBr, w - 7, 0, 7, h);
+                g.FillRectangle(frameBr, 0, h - 7, w, 7);
+            }
+            // Bar widgets: logo circle, workspace pill, active dot, clock pill, power circle
+            using (var roseBr = new SolidBrush(Color.FromArgb(255, 176, 202)))
+            using (var pillBr = new SolidBrush(Color.FromArgb(46, 34, 40)))
+            using (var mutedBr = new SolidBrush(Color.FromArgb(145, 118, 130)))
+            using (var errBr = new SolidBrush(Color.FromArgb(242, 139, 130)))
+            {
+                g.FillEllipse(roseBr, 10, 16, 14, 14);
+                g.FillRectangle(pillBr, 9, 40, 16, 36);
+                g.FillEllipse(roseBr, 12, 45, 10, 10);
+                g.FillEllipse(mutedBr, 13, 60, 8, 8);
+                g.FillRectangle(pillBr, 9, 98, 16, 28);
+                g.FillEllipse(errBr, 11, 148, 12, 12);
+            }
+            // Top center floating dashboard preview card
+            using (var dashBr = new SolidBrush(Color.FromArgb(220, 30, 20, 26)))
+            using (var dashBorder = new Pen(Color.FromArgb(120, 255, 176, 202), 1.2f))
+            using (var cardBr = new SolidBrush(Color.FromArgb(48, 33, 41)))
+            using (var accentBr = new SolidBrush(Color.FromArgb(255, 176, 202)))
+            using (var cyanBr = new SolidBrush(Color.FromArgb(125, 211, 252)))
+            {
+                var dashRect = new Rectangle(64, 12, 210, 88);
+                g.FillRectangle(dashBr, dashRect);
+                g.DrawRectangle(dashBorder, dashRect);
+                g.FillRectangle(cardBr, 74, 22, 62, 66);
+                g.FillEllipse(accentBr, 86, 30, 36, 36);
+                g.FillRectangle(cardBr, 144, 22, 120, 30);
+                g.FillRectangle(accentBr, 152, 30, 74, 6);
+                g.FillRectangle(cyanBr, 152, 40, 48, 5);
+                g.FillRectangle(cardBr, 144, 58, 120, 30);
+                g.FillRectangle(accentBr, 154, 70, 96, 8);
+            }
+            // Bottom launcher / OSD pills
+            using (var osdBr = new SolidBrush(Color.FromArgb(215, 32, 21, 27)))
+            using (var barAccent = new SolidBrush(Color.FromArgb(255, 176, 202)))
+            {
+                g.FillRectangle(osdBr, 86, 134, 162, 28);
+                g.FillRectangle(barAccent, 96, 144, 88, 8);
+            }
+        }
+        thumbCache[CaelestiaCardId] = bmp;
         return bmp;
     }
 
@@ -1614,6 +1815,26 @@ class NativeSettingsForm : Form
         string activeBadge = I18n.Ui("badgeOn");
         string readyBadge = I18n.Ui("badgeReady");
 
+#if HAS_WPF_VIDEO
+        {
+            string cTitle = I18n.Ui("caelestiaShell");
+            string cReady = I18n.Ui("caelestiaCardBadge");
+            string cPill = I18n.Ui("caelestiaPillLinux");
+            Color[] cGrad = new Color[] { Color.FromArgb(25, 17, 20), Color.FromArgb(111, 51, 74), Color.FromArgb(255, 176, 202) };
+            var cCard = new ThemeCardControl(CaelestiaCardId, cTitle, "widgets", cGrad, GetCaelestiaCardThumb(), activeBadge, cReady, "light", cPill, fontBold, fontSmall);
+            cCard.Size = new Size(cardW, cardH);
+            cCard.Margin = new Padding(0, 0, S(10), S(10));
+            cCard.SetPalette(colCard, colCardHover, colBorder, colText, colMuted, colAccent, colAccentSoft);
+            cCard.SetSelected(Settings.CaelestiaShell);
+            cCard.Click += delegate
+            {
+                host.SetCaelestiaShellFromUi(!Settings.CaelestiaShell);
+            };
+            themeCards.Add(cCard);
+            themeGrid.Controls.Add(cCard);
+        }
+#endif
+
         for (int i = 0; i < allThemes.Count; i++)
         {
             var th = allThemes[i];
@@ -1694,6 +1915,11 @@ class NativeSettingsForm : Form
             bool textMatch = string.IsNullOrEmpty(q)
                 || c.ThemeTitle.ToLowerInvariant().Contains(q)
                 || c.ThemeId.ToLowerInvariant().Contains(q);
+            if (!textMatch && string.Equals(c.ThemeId, CaelestiaCardId, StringComparison.OrdinalIgnoreCase))
+            {
+                string cKeywords = ("caelestia shell linux rice hyprland quickshell bar dashboard launcher panel widget masaüstü kabuk " + I18n.Ui("caelestiaBannerDesc")).ToLowerInvariant();
+                textMatch = cKeywords.Contains(q);
+            }
             bool match = catMatch && textMatch;
             c.Visible = match;
             if (match) visibleCount++;
@@ -1747,7 +1973,12 @@ class NativeSettingsForm : Form
         string id = th["id"] as string;
 
         for (int i = 0; i < themeCards.Count; i++)
-            themeCards[i].SetSelected(string.Equals(themeCards[i].ThemeId, id, StringComparison.OrdinalIgnoreCase));
+        {
+            if (string.Equals(themeCards[i].ThemeId, CaelestiaCardId, StringComparison.OrdinalIgnoreCase))
+                themeCards[i].SetSelected(Settings.CaelestiaShell);
+            else
+                themeCards[i].SetSelected(string.Equals(themeCards[i].ThemeId, id, StringComparison.OrdinalIgnoreCase));
+        }
 
         string rawName = th.ContainsKey("name") ? th["name"] as string : id;
         string rawDesc = th.ContainsKey("desc") ? th["desc"] as string : "";

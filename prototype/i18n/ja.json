@@ -257,6 +257,42 @@
     "iconIslands": "スマートアイコン島",
     "iconIslandsTitle": "近くのデスクトップアイコンをまとめ、Rust OpenGL 適応地形の1つの島として扱います",
     "trayNextTheme": "次のテーマ",
+    "trayThemeSwitcher": "テーマスイッチャー (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Caelestia 風の縦型バー・ダッシュボード・ランチャー・OSD・電源シェルを有効にします",
+    "caelestiaBannerDesc": "Hyprland/Quickshell 風の左バー、コントロールセンター、アプリランチャー (Ctrl+Alt+Space)、OSD、電源メニューを任意の壁紙の上に表示します。",
+    "caelestiaCardBadge": "デスクトップシェル",
+    "caelestiaPillLinux": "Linux Rice · Shell",
+    "caelestiaOpenDash": "ダッシュボード",
+    "caelestiaOpenLauncher": "ランチャー",
+    "caelestiaOpenSession": "セッション",
+    "caelestiaSchemeLabel": "パレット",
+    "caelestiaWsHotkeyLabel": "ワークスペース",
+    "caelestiaWsOff": "オフ",
+    "caelestiaOpenUtil": "ツール",
+    "caelestiaHideTaskbar": "タスクバーを隠す",
+    "caelestiaHideTaskbarTitle": "Caelestia Shell 有効時に Windows タスクバーを非表示にします（終了時に自動復元）",
+    "caelestiaWinKey": "Win キー -> ランチャー",
+    "caelestiaWinKeyTitle": "Windows キー単押しで Caelestia ランチャーを開きます（Win+E、Win+R、Win+L などは維持されます）",
+    "switcherTitle": "テーマスイッチャー",
+    "switcherSearchHint": "入力して検索",
+    "switcherNoMatch": "一致するテーマがありません",
+    "switcherActive": "使用中",
+    "switcherHintArrows": "← → 切替",
+    "switcherHintEffect": "↑ ↓ エフェクト",
+    "switcherHintPreview": "Space プレビュー",
+    "switcherHintApply": "Enter 適用",
+    "switcherHintClose": "Esc 閉じる",
+    "transitionTitle": "Rust OpenGL テーマ切替アニメーション (swww 風)",
+    "transitionGrow": "トランジション: Grow",
+    "transitionWipe": "トランジション: Wipe",
+    "transitionWave": "トランジション: Wave",
+    "transitionOuter": "トランジション: Outer",
+    "transitionCenter": "トランジション: Center",
+    "transitionFade": "トランジション: Fade",
+    "transitionRandom": "トランジション: ランダム",
+    "transitionNone": "トランジション: オフ",
     "ramCompareTitle": "DiyarDesk が軽量な理由",
     "ramCompareCurrent": "現在の DiyarDesk: {mb} MB RAM",
     "ramCompareBrowser": "一般的なブラウザ壁紙: 約 {mb} MB",
@@ -2384,6 +2420,90 @@
           "label": "アイコン風避け",
           "hint": "デスクトップアイコンの周りでマントが自然になびきます"
         }
+      }
+    },
+    "lull-focus": {
+      "name": "Lull リキッド集中 · (Rust)",
+      "desc": "ネイティブ Rust + OpenGL 3.3 リキッド Soft-UI 集中コンパニオン。ひとしずくの磁器から溶けて分裂するカード、フォーカスタイマー、3Dコーラルメタボール音楽カード、ドラッグ可能な環境音バー、4-7-8呼吸、おやすみ切替、連続記録リング。",
+      "groups": [
+        "サーフェスと配置",
+        "集中とリキッド操作"
+      ],
+      "params": {
+        "layout": {
+          "label": "デスクトップ配置",
+          "hint": "ワイドベント配列、縦長クラシック、右端ドック、またはミニマル表示",
+          "options": [
+            "デスクトップ・ベント",
+            "クラシック縦列",
+            "右端ドック",
+            "ミニマル（集中＋時計）"
+          ]
+        },
+        "surfaceTone": {
+          "label": "サーフェス色調",
+          "hint": "磁器セージ、ウォームオーツ、ソフトスレート、または時刻連動",
+          "options": [
+            "磁器セージ",
+            "ウォームオーツ",
+            "ソフトスレート",
+            "自動（時刻）"
+          ]
+        },
+        "accentTone": {
+          "label": "リキッドアクセント",
+          "hint": "集中ピル、3Dメタボール、環境音、呼吸オーブの発光色",
+          "options": [
+            "コーラルオレンジ",
+            "ウォームアンバー",
+            "セージミント",
+            "コバルトブルー"
+          ]
+        },
+        "widgetScale": {
+          "label": "ウィジェット倍率",
+          "hint": "デスクトップ上のカード群全体のスケール"
+        },
+        "liquidMorph": {
+          "label": "リキッド分裂イントロ",
+          "hint": "起動時や再再生時に単一の雫から溶けて分裂する演出"
+        },
+        "speed": {
+          "label": "流体スピード",
+          "hint": "メタボールの揺らぎ、液面の波、分裂モーションの速さ"
+        },
+        "focusMinutes": {
+          "label": "集中ブロック時間",
+          "hint": "タイマーダイヤルの目標時間",
+          "options": [
+            "25分",
+            "45分",
+            "60分"
+          ]
+        },
+        "clock24": {
+          "label": "24時間表示",
+          "hint": "AM/PM の代わりに24時間表記で時刻を表示します"
+        },
+        "iconCradles": {
+          "label": "アイコン凹み台座",
+          "hint": "デスクトップアイコンの下に柔らかな凹みまたは立体台座を表示",
+          "options": [
+            "凹みポケット",
+            "立体タイル",
+            "オフ"
+          ]
+        },
+        "adaptive": {
+          "label": "アイコン回避配置",
+          "hint": "アイコンが片側に並んでいる場合、空きスペースへ自動配置します"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull ポーセリン",
+        "vertical-classic": "縦型クラシック",
+        "midnight-slate": "ミッドナイトスレート",
+        "warm-studio": "ウォームスタジオ"
       }
     }
   }

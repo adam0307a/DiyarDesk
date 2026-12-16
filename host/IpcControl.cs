@@ -176,7 +176,7 @@ static class IpcControlClient
         // args starts at "--ctl"
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: DiyarDesk.exe --ctl <status|setwp|setprop|apply-preset|icon-snapshot|focus-rules|icon-islands|pause|play|toggle|random|lowmode|solar|window-aware|system-bridge|playlist|reload|exit> [args...]");
+            Console.Error.WriteLine("Usage: DiyarDesk.exe --ctl <status|setwp|setprop|switcher|caelestia|next|prev|transition|apply-preset|icon-snapshot|focus-rules|icon-islands|pause|play|toggle|random|lowmode|solar|window-aware|system-bridge|playlist|reload|exit> [args...]");
             return 2;
         }
         bool asJson = false;
@@ -208,6 +208,15 @@ static class IpcControlClient
         else if (cmd == "icon-snapshot")
         {
             req["action"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "status";
+        }
+        else if (cmd == "transition")
+        {
+            req["style"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "status";
+        }
+        else if (cmd == "caelestia")
+        {
+            req["action"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "toggle";
+            if (positional.Count >= 3) req["arg"] = positional[2].ToLowerInvariant();
         }
         else if ((cmd == "lowmode" || cmd == "solar" || cmd == "window-aware" || cmd == "system-bridge" || cmd == "mpv" || cmd == "rust-gl" || cmd == "focus-rules" || cmd == "icon-islands"))
         {

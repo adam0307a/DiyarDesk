@@ -262,6 +262,42 @@
     "iconIslands": "Smart Icon Islands",
     "iconIslandsTitle": "Group nearby desktop icons into cohesive bounding-box islands for Rust OpenGL adaptive terrain",
     "trayNextTheme": "Next theme",
+    "trayThemeSwitcher": "Theme switcher (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Enable Caelestia-style vertical bar, dashboard, launcher, OSD, and session desktop shell",
+    "caelestiaBannerDesc": "Hyprland/Quickshell-inspired left bar, Control Center, App Launcher (Ctrl+Alt+Space), OSD & Power Session overlay running above any wallpaper.",
+    "caelestiaCardBadge": "Desktop Shell",
+    "caelestiaPillLinux": "Linux Rice · Shell",
+    "caelestiaOpenDash": "Dashboard",
+    "caelestiaOpenLauncher": "Launcher",
+    "caelestiaOpenSession": "Session",
+    "caelestiaSchemeLabel": "Palette",
+    "caelestiaWsHotkeyLabel": "Workspace",
+    "caelestiaWsOff": "Off",
+    "caelestiaOpenUtil": "Utilities",
+    "caelestiaHideTaskbar": "Hide Taskbar",
+    "caelestiaHideTaskbarTitle": "Hide the Windows taskbar while Caelestia Shell is active (automatically restored on exit)",
+    "caelestiaWinKey": "Win Key -> Launcher",
+    "caelestiaWinKeyTitle": "Open Caelestia App Launcher when tapping the Windows key alone (keeps Win+E, Win+R, Win+L, etc. working)",
+    "switcherTitle": "Theme Switcher",
+    "switcherSearchHint": "Type to search",
+    "switcherNoMatch": "No themes match your filter",
+    "switcherActive": "ACTIVE",
+    "switcherHintArrows": "← → Switch",
+    "switcherHintEffect": "↑ ↓ Effect",
+    "switcherHintPreview": "Space Preview",
+    "switcherHintApply": "Enter Apply",
+    "switcherHintClose": "Esc Close",
+    "transitionTitle": "Rust OpenGL theme transition animation (swww-style)",
+    "transitionGrow": "Transition: Grow",
+    "transitionWipe": "Transition: Wipe",
+    "transitionWave": "Transition: Wave",
+    "transitionOuter": "Transition: Outer",
+    "transitionCenter": "Transition: Center",
+    "transitionFade": "Transition: Fade",
+    "transitionRandom": "Transition: Random",
+    "transitionNone": "Transition: Off",
     "ramCompareTitle": "Why is DiyarDesk so light?",
     "ramCompareCurrent": "DiyarDesk now: {mb} MB RAM",
     "ramCompareBrowser": "Typical browser wallpaper: ~{mb} MB",
@@ -2541,6 +2577,90 @@
         "crimson-sunset": "Crimson Sunset",
         "starry-night": "Starry Night",
         "strong-poyraz": "Brisk Gale"
+      }
+    },
+    "lull-focus": {
+      "name": "Lull Liquid Focus · (Rust)",
+      "desc": "Native Rust + OpenGL 3.3 liquid Soft-UI deep-work companion: tactile porcelain cards that melt and split from a single drop, live focus timer, 3D coral metaball soundscape card, draggable liquid ambience bar, 4-7-8 breathing crater, DND switch, and day streak ring.",
+      "groups": [
+        "Surface & Desktop Layout",
+        "Focus & Liquid Interaction"
+      ],
+      "params": {
+        "layout": {
+          "label": "Desktop Layout",
+          "hint": "Widescreen 2-column bento, classic vertical stack, right-edge dock, or minimal",
+          "options": [
+            "Desktop Bento",
+            "Classic Stack",
+            "Right Dock",
+            "Minimal (Focus + Clock)"
+          ]
+        },
+        "surfaceTone": {
+          "label": "Surface Tone",
+          "hint": "Porcelain sage, warm oat, soft dark slate, or automatic local-time surface",
+          "options": [
+            "Porcelain Sage",
+            "Warm Oat",
+            "Soft Slate",
+            "Auto (Time)"
+          ]
+        },
+        "accentTone": {
+          "label": "Liquid Accent",
+          "hint": "Accent glow for focus pill, 3D metaballs, ambience column, and breathing orb",
+          "options": [
+            "Coral Orange",
+            "Warm Amber",
+            "Sage Mint",
+            "Cobalt Blue"
+          ]
+        },
+        "widgetScale": {
+          "label": "Widget Scale",
+          "hint": "Overall size of the Lull card cluster on your desktop"
+        },
+        "liquidMorph": {
+          "label": "Liquid Split Intro",
+          "hint": "Melts and splits all cards from a single liquid porcelain drop on start or replay"
+        },
+        "speed": {
+          "label": "Flow Speed",
+          "hint": "Pace of metaball motion, liquid wave slosh, and split choreography"
+        },
+        "focusMinutes": {
+          "label": "Focus Block Length",
+          "hint": "Target duration for the circular focus timer dial",
+          "options": [
+            "25 min",
+            "45 min",
+            "60 min"
+          ]
+        },
+        "clock24": {
+          "label": "24-Hour Clock",
+          "hint": "Display time in 24-hour format instead of AM/PM"
+        },
+        "iconCradles": {
+          "label": "Icon Cradles",
+          "hint": "Soft recessed pockets or raised tiles under desktop icons",
+          "options": [
+            "Recessed Pocket",
+            "Raised Tile",
+            "Off"
+          ]
+        },
+        "adaptive": {
+          "label": "Avoid Desktop Icons",
+          "hint": "Shifts the Lull cluster into open space when desktop icons are clustered on one side"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull Porcelain",
+        "vertical-classic": "Vertical Classic",
+        "midnight-slate": "Midnight Slate",
+        "warm-studio": "Warm Studio"
       }
     }
   }

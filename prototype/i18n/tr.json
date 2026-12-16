@@ -262,6 +262,42 @@
     "iconIslands": "Akıllı İkon Adaları",
     "iconIslandsTitle": "Rust OpenGL uyumlu arazilerde yakın masaüstü simgelerini tek bir ada çerçevesinde kümeler",
     "trayNextTheme": "Sonraki tema",
+    "trayThemeSwitcher": "Tema seçici (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Hyprland/Caelestia tarzı dikey bar, kontrol merkezi, başlatıcı ve OSD masaüstü kabuğunu açar",
+    "caelestiaBannerDesc": "Herhangi bir duvar kağıdı üzerinde çalışan Hyprland/Quickshell tarzı sol dikey bar, Kontrol Merkezi, Uygulama Başlatıcı (Ctrl+Alt+Space), OSD ve Oturum kabuğu.",
+    "caelestiaCardBadge": "Masaüstü Kabuğu",
+    "caelestiaPillLinux": "Linux Rice · Kabuk",
+    "caelestiaOpenDash": "Kontrol Merkezi",
+    "caelestiaOpenLauncher": "Başlatıcı",
+    "caelestiaOpenSession": "Oturum",
+    "caelestiaSchemeLabel": "Renk Paleti",
+    "caelestiaWsHotkeyLabel": "Çalışma Alanı",
+    "caelestiaWsOff": "Kapalı",
+    "caelestiaOpenUtil": "Araçlar",
+    "caelestiaHideTaskbar": "Görev Çubuğunu Gizle",
+    "caelestiaHideTaskbarTitle": "Caelestia Shell etkinken Windows görev çubuğunu / topbar'ı gizler (çıkışta otomatik geri gelir)",
+    "caelestiaWinKey": "Win Tuşu -> Başlatıcı",
+    "caelestiaWinKeyTitle": "Yalnızca Windows tuşuna basıp bırakınca Caelestia Uygulama Başlatıcısını açar (Win+E, Win+R, Win+L vb. çalışmaya devam eder)",
+    "switcherTitle": "Tema Seçici",
+    "switcherSearchHint": "Aramak için yazın",
+    "switcherNoMatch": "Eşleşen tema bulunamadı",
+    "switcherActive": "AKTİF",
+    "switcherHintArrows": "← → Geç",
+    "switcherHintEffect": "↑ ↓ Efekt",
+    "switcherHintPreview": "Boşluk Önizle",
+    "switcherHintApply": "Enter Uygula",
+    "switcherHintClose": "Esc Kapat",
+    "transitionTitle": "Rust OpenGL tema geçiş animasyonu (swww tarzı)",
+    "transitionGrow": "Geçiş: Büyüme (Grow)",
+    "transitionWipe": "Geçiş: Süpürme (Wipe)",
+    "transitionWave": "Geçiş: Dalga (Wave)",
+    "transitionOuter": "Geçiş: Dıştan İçe (Outer)",
+    "transitionCenter": "Geçiş: Merkez (Center)",
+    "transitionFade": "Geçiş: Yumuşak (Fade)",
+    "transitionRandom": "Geçiş: Rastgele",
+    "transitionNone": "Geçiş: Kapalı",
     "ramCompareTitle": "DiyarDesk neden bu kadar hafif?",
     "ramCompareCurrent": "DiyarDesk şu an: {mb} MB RAM",
     "ramCompareBrowser": "Tarayıcı tabanlı duvar kağıdı: ~{mb} MB",
@@ -2541,6 +2577,90 @@
         "crimson-sunset": "Kızıl Gün Batımı",
         "starry-night": "Yıldızlı Gece",
         "strong-poyraz": "Sert Poyraz"
+      }
+    },
+    "lull-focus": {
+      "name": "Lull Sıvı Odak · (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 sıvı Soft-UI derin çalışma ortamı: tek bir porselen damladan eriyip bölünen dokunsal kartlar, canlı odak sayacı, 3B mercan metaball müzik kartı, sürüklenebilir ambiyans tüpü, 4·7·8 nefes çukuru, Rahatsız Etme anahtarı ve günlük seri halkası.",
+      "groups": [
+        "Yüzey ve Masaüstü Düzeni",
+        "Odak ve Sıvı Etkileşim"
+      ],
+      "params": {
+        "layout": {
+          "label": "Masaüstü Düzeni",
+          "hint": "Geniş masaüstü bento ızgarası, klasik dikey sütun, sağ kenar yerleşimi veya sade mod",
+          "options": [
+            "Masaüstü Bento",
+            "Klasik Dikey Sütun",
+            "Sağ Kenar Dock",
+            "Sade (Odak + Saat)"
+          ]
+        },
+        "surfaceTone": {
+          "label": "Yüzey Tonu",
+          "hint": "Porselen adaçayı, sıcak yulaf, koyu arduvaz veya saate göre otomatik geçiş",
+          "options": [
+            "Porselen Adaçayı",
+            "Sıcak Yulaf",
+            "Koyu Arduvaz",
+            "Otomatik (Saat)"
+          ]
+        },
+        "accentTone": {
+          "label": "Sıvı Vurgu Rengi",
+          "hint": "Odak hapı, 3B metaball, nefes halkası ve ambiyans sıvısının vurgu rengi",
+          "options": [
+            "Mercan Turuncu",
+            "Sıcak Kehribar",
+            "Adaçayı Nane",
+            "Kobalt Mavi"
+          ]
+        },
+        "widgetScale": {
+          "label": "Kart Ölçeği",
+          "hint": "Tüm Lull kart kümesinin masaüstündeki boyutu"
+        },
+        "liquidMorph": {
+          "label": "Sıvı Bölünme Açılışı",
+          "hint": "Açılışta ve yenile düğmesine tıklandığında kartların tek damladan eriyip bölünmesi"
+        },
+        "speed": {
+          "label": "Sıvı Akış Hızı",
+          "hint": "Metaball akışı, sıvı dalgası ve açılış animasyonunun temposu"
+        },
+        "focusMinutes": {
+          "label": "Odak Blok Süresi",
+          "hint": "Odak sayacı halkasının hedef süresi",
+          "options": [
+            "25 dk",
+            "45 dk",
+            "60 dk"
+          ]
+        },
+        "clock24": {
+          "label": "24 Saat Biçimi",
+          "hint": "Kart üzerindeki saati 24 saat veya AM/PM biçiminde göster"
+        },
+        "iconCradles": {
+          "label": "Simge Yuvaları",
+          "hint": "Masaüstü simgelerinin altında yumuşak gömülü veya kabartmalı yuvalar",
+          "options": [
+            "Gömülü Çukur",
+            "Kabartmalı Karo",
+            "Kapalı"
+          ]
+        },
+        "adaptive": {
+          "label": "Simgelerden Kaçın",
+          "hint": "Simge kümesi tespit edildiğinde kart kümesini boş alana kaydırır"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull Porselen",
+        "vertical-classic": "Dikey Klasik",
+        "midnight-slate": "Gece Arduvazı",
+        "warm-studio": "Sıcak Stüdyo"
       }
     }
   }

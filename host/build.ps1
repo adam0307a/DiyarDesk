@@ -85,6 +85,11 @@ if ((Test-Path -LiteralPath $winRtDll) -and (Test-Path -LiteralPath (Join-Path $
         "/r:$winMeta\Windows.Storage.winmd"
     )
 }
+$mgmtRefs = @()
+$mgmtDll = Join-Path $rtDir 'System.Management.dll'
+if (Test-Path -LiteralPath $mgmtDll) {
+    $mgmtRefs = @('/define:HAS_WMI_MANAGEMENT', "/r:$mgmtDll")
+}
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /win32manifest:"$root\app.manifest" `
     /win32icon:"$root\DesklandPreview.ico" `
     /out:"$bin\DiyarDesk.exe" `
@@ -92,8 +97,9 @@ if ((Test-Path -LiteralPath $winRtDll) -and (Test-Path -LiteralPath (Join-Path $
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
     @wpfRefs `
     @winRtRefs `
+    @mgmtRefs `
     /r:"$lib\Microsoft.Web.WebView2.Core.dll" /r:"$lib\Microsoft.Web.WebView2.WinForms.dll" `
-    "$root\DesktopHost.cs" "$root\ShellIconReader.cs" "$root\Themes.cs" "$root\LanSync.cs" "$root\IpcControl.cs" "$root\SystemBridge.cs" "$root\MediaBridge.cs" "$root\NativeGlHost.cs" "$root\NativeVideoHost.cs" "$root\NativeSettingsForm.cs" "$versionSource"
+    "$root\DesktopHost.cs" "$root\ShellIconReader.cs" "$root\Themes.cs" "$root\LanSync.cs" "$root\IpcControl.cs" "$root\SystemBridge.cs" "$root\MediaBridge.cs" "$root\NativeGlHost.cs" "$root\NativeVideoHost.cs" "$root\NativeSettingsForm.cs" "$root\ThemeSwitcherOverlay.cs" "$root\caelestia\CaelestiaSystem.cs" "$root\caelestia\CaelestiaTheme.cs" "$root\caelestia\CaelestiaDrawers.cs" "$root\caelestia\CaelestiaShellWindow.cs" "$versionSource"
 if ($LASTEXITCODE -ne 0) { throw '编译失败' }
 foreach ($assembly in $assemblies) { Copy-Item -LiteralPath (Join-Path $lib $assembly.Name) -Destination $bin -Force }
 Copy-Item -LiteralPath (Join-Path $root 'DesklandPreview.ico') -Destination (Join-Path $bin 'DesklandPreview.ico') -Force

@@ -65,6 +65,7 @@ NATIVE_GL_THEMES: frozenset[str] = frozenset(
         "ascii-lotus",
         "ascii-cat-knight",
         "turkish-flag",
+        "lull-focus",
     }
 )
 
@@ -82,6 +83,7 @@ NATIVE_GL_ONLY_PAGES: frozenset[str] = frozenset(
         "ascii-lotus.html",
         "ascii-cat-knight.html",
         "turkish-flag.html",
+        "lull-focus.html",
     }
 )
 

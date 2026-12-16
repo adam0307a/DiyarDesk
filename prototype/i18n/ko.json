@@ -257,6 +257,42 @@
     "iconIslands": "스마트 아이콘 섬",
     "iconIslandsTitle": "인접한 바탕화면 아이콘을 하나로 묶어 Rust OpenGL 적응형 지형 섬으로 표현합니다",
     "trayNextTheme": "다음 테마",
+    "trayThemeSwitcher": "테마 전환기 (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Caelestia 스타일 세로 바, 대시보드, 런처, OSD 및 세션 데스크톱 셸을 활성화합니다",
+    "caelestiaBannerDesc": "Hyprland/Quickshell 스타일 세로 바, 제어 센터, 앱 런처(Ctrl+Alt+Space), OSD 및 세션 메뉴를 모든 배경화면 위에 표시합니다.",
+    "caelestiaCardBadge": "데스크톱 셸",
+    "caelestiaPillLinux": "Linux Rice · Shell",
+    "caelestiaOpenDash": "대시보드",
+    "caelestiaOpenLauncher": "런처",
+    "caelestiaOpenSession": "세션",
+    "caelestiaSchemeLabel": "팔레트",
+    "caelestiaWsHotkeyLabel": "작업 공간",
+    "caelestiaWsOff": "끔",
+    "caelestiaOpenUtil": "유틸리티",
+    "caelestiaHideTaskbar": "작업 표시줄 숨기기",
+    "caelestiaHideTaskbarTitle": "Caelestia Shell 활성 시 Windows 작업 표시줄을 숨깁니다 (종료 시 자동 복원)",
+    "caelestiaWinKey": "Win 키 -> 런처",
+    "caelestiaWinKeyTitle": "Windows 키를 단독으로 누르면 Caelestia 앱 런처를 엽니다 (Win+E, Win+R, Win+L 등은 그대로 동작)",
+    "switcherTitle": "테마 전환기",
+    "switcherSearchHint": "입력하여 검색",
+    "switcherNoMatch": "일치하는 테마가 없습니다",
+    "switcherActive": "활성",
+    "switcherHintArrows": "← → 전환",
+    "switcherHintEffect": "↑ ↓ 효과",
+    "switcherHintPreview": "Space 미리보기",
+    "switcherHintApply": "Enter 적용",
+    "switcherHintClose": "Esc 닫기",
+    "transitionTitle": "Rust OpenGL 테마 전환 애니메이션 (swww 스타일)",
+    "transitionGrow": "전환: Grow",
+    "transitionWipe": "전환: Wipe",
+    "transitionWave": "전환: Wave",
+    "transitionOuter": "전환: Outer",
+    "transitionCenter": "전환: Center",
+    "transitionFade": "전환: Fade",
+    "transitionRandom": "전환: 무작위",
+    "transitionNone": "전환: 끄기",
     "ramCompareTitle": "DiyarDesk가 가벼운 이유",
     "ramCompareCurrent": "현재 DiyarDesk: {mb} MB RAM",
     "ramCompareBrowser": "일반 브라우저 배경화면: ~{mb} MB",
@@ -2384,6 +2420,90 @@
           "label": "아이콘 회피 바람",
           "hint": "망토가 바탕화면 아이콘 주변을 자연스럽게 피해 흐릅니다"
         }
+      }
+    },
+    "lull-focus": {
+      "name": "Lull 리퀴드 포커스 · (Rust)",
+      "desc": "네이티브 Rust + OpenGL 3.3 리퀴드 Soft-UI 딥워크 컴패니언: 한 방울에서 녹아 분리되는 도자기 카드, 라이브 포커스 타이머, 3D 코랄 메타볼 사운드 카드, 드래그 가능한 앰비언스 슬롯, 4-7-8 호흡 크레이터, 방해금지 스위치, 연속 기록 링.",
+      "groups": [
+        "표면 및 데스크톱 레이아웃",
+        "집중 및 리퀴드 인터랙션"
+      ],
+      "params": {
+        "layout": {
+          "label": "데스크톱 레이아웃",
+          "hint": "와이드 2열 벤토, 클래식 세로 스택, 우측 도크 또는 미니멀 모드",
+          "options": [
+            "데스크톱 벤토",
+            "클래식 세로 스택",
+            "우측 도크",
+            "미니멀 (집중 + 시계)"
+          ]
+        },
+        "surfaceTone": {
+          "label": "표면 톤",
+          "hint": "포슬린 세이지, 웜 오트, 다크 슬레이트 또는 시간대별 자동 전환",
+          "options": [
+            "포슬린 세이지",
+            "웜 오트",
+            "소프트 슬레이트",
+            "자동 (시간)"
+          ]
+        },
+        "accentTone": {
+          "label": "리퀴드 포인트 색상",
+          "hint": "포커스 알약, 3D 메타볼, 앰비언스 및 호흡 구체 발광 색상",
+          "options": [
+            "코랄 오렌지",
+            "웜 앰버",
+            "세이지 민트",
+            "코발트 블루"
+          ]
+        },
+        "widgetScale": {
+          "label": "위젯 배율",
+          "hint": "바탕화면 Lull 카드 묶음의 전체 크기"
+        },
+        "liquidMorph": {
+          "label": "액체 분리 인트로",
+          "hint": "시작 또는 새로고침 시 한 방울에서 녹아 분리되는 모션"
+        },
+        "speed": {
+          "label": "유체 속도",
+          "hint": "메타볼 흐름, 액체 파동 및 분리 애니메이션 속도"
+        },
+        "focusMinutes": {
+          "label": "집중 블록 시간",
+          "hint": "원형 포커스 타이머 다이얼 목표 시간",
+          "options": [
+            "25분",
+            "45분",
+            "60분"
+          ]
+        },
+        "clock24": {
+          "label": "24시간 시계",
+          "hint": "AM/PM 대신 24시간 형식으로 시간 표시"
+        },
+        "iconCradles": {
+          "label": "아이콘 크래들",
+          "hint": "바탕화면 아이콘 아래 부드러운 음각 포켓 또는 양각 타일",
+          "options": [
+            "음각 포켓",
+            "양각 타일",
+            "끔"
+          ]
+        },
+        "adaptive": {
+          "label": "바탕화면 아이콘 회피",
+          "hint": "아이콘이 한쪽에 모여 있을 때 빈 공간으로 자동 이동"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull 포슬린",
+        "vertical-classic": "세로 클래식",
+        "midnight-slate": "미드나잇 슬레이트",
+        "warm-studio": "웜 스튜디오"
       }
     }
   }

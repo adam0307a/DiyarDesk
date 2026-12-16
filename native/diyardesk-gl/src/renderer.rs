@@ -14,6 +14,7 @@ use crate::gl::*;
 use crate::liquidglass::LiquidGlassRenderer;
 use crate::glade::GladeRenderer;
 use crate::istanbul::IstanbulRenderer;
+use crate::lull_focus::LullFocusRenderer;
 use crate::meadow::MeadowRenderer;
 use crate::neumorph::NeumorphRenderer;
 use crate::papercut::PapercutRenderer;
@@ -35,6 +36,7 @@ use crate::studio_glass::StudioGlassRenderer;
 use crate::text::TextRenderer;
 use crate::themes::resolve_shader_and_params;
 use crate::thinking_orbs::ThinkingOrbsRenderer;
+use crate::transition::{TransitionKind, TransitionPass};
 use crate::turkish_flag::TurkishFlagRenderer;
 use crate::winter::WinterRenderer;
 use chrono::{DateTime, Datelike, Local, NaiveDate, Timelike};
@@ -137,10 +139,13 @@ pub struct Renderer {
     ascii_cat_knight_failed: bool,
     turkish_flag_renderer: Option<TurkishFlagRenderer>,
     turkish_flag_failed: bool,
+    lull_focus_renderer: Option<LullFocusRenderer>,
+    lull_focus_failed: bool,
     custom_glsl_renderer: Option<CustomGlslRenderer>,
     custom_plugin_renderer: Option<CustomPluginRenderer>,
     active_theme_id: String,
     theme_progs: HashMap<String, GLuint>,
+    transition: TransitionPass,
 }
 
 impl Renderer {
@@ -153,6 +158,7 @@ impl Renderer {
         let prog_blit = gl.compile_program(FULLSCREEN_VERT, BLIT_FRAG)?;
         let prog_ui = gl.compile_program(SDF_UI_VERT, SDF_UI_FRAG)?;
         let prog_audio_pulse = gl.compile_program(FULLSCREEN_VERT, AUDIO_PULSE_FRAG)?;
+        let transition = TransitionPass::new(gl)?;
         let text = TextRenderer::new(gl)?;
 
         let mut art_tex = 0;
@@ -218,10 +224,13 @@ impl Renderer {
             ascii_cat_knight_failed: false,
             turkish_flag_renderer: None,
             turkish_flag_failed: false,
+            lull_focus_renderer: None,
+            lull_focus_failed: false,
             custom_glsl_renderer: None,
             custom_plugin_renderer: None,
             active_theme_id: String::new(),
             theme_progs: HashMap::new(),
+            transition,
         })
     }
 
@@ -328,6 +337,9 @@ impl Renderer {
         if let Some(mut tfr) = self.turkish_flag_renderer.take() {
             tfr.destroy(gl);
         }
+        if let Some(mut lfr) = self.lull_focus_renderer.take() {
+            lfr.destroy(gl);
+        }
         if let Some(mut cgr) = self.custom_glsl_renderer.take() {
             cgr.destroy(gl);
         }
@@ -337,6 +349,7 @@ impl Renderer {
         self.scene_fbo.destroy(gl);
         self.blur_a.destroy(gl);
         self.blur_b.destroy(gl);
+        self.transition.destroy(gl);
         self.text.destroy(gl);
         if self.art_tex != 0 { (gl.DeleteTextures)(1, &self.art_tex); self.art_tex = 0; }
         if self.dummy_vao != 0 { (gl.DeleteVertexArrays)(1, &self.dummy_vao); self.dummy_vao = 0; }
@@ -580,6 +593,7 @@ impl Renderer {
             self.ascii_lab_renderer.is_some(),
             self.ascii_cat_knight_renderer.is_some(),
             self.turkish_flag_renderer.is_some(),
+            self.lull_focus_renderer.is_some(),
             self.custom_glsl_renderer.is_some(),
             self.custom_plugin_renderer.is_some(),
         ];
@@ -637,6 +651,7 @@ impl Renderer {
             evict_slot!(ascii_lab_renderer, st.is_ascii_lab_theme());
             evict_slot!(ascii_cat_knight_renderer, st.is_ascii_cat_knight_theme());
             evict_slot!(turkish_flag_renderer, st.is_turkish_flag_theme());
+            evict_slot!(lull_focus_renderer, st.is_lull_focus_theme());
 
             if !st.is_impulse_theme() {
                 self.scene_fbo.destroy(gl);
@@ -660,7 +675,98 @@ impl Renderer {
     }
 
     pub unsafe fn render(&mut self, gl: &GlFns, st: &mut AppState) {
-        self.render_active_theme(gl, st);
+        let pending = std::mem::take(&mut st.transition_pending);
+        if pending {
+            if st.low_mode
+                || st.transition_cfg.kind == TransitionKind::None
+                || self.active_theme_id.is_empty()
+                || self.active_theme_id == st.theme_id
+            {
+                st.prev_theme_id.clear();
+                st.prev_raw_params.clear();
+                st.prev_custom_gl = None;
+                if st.low_mode || st.transition_cfg.kind == TransitionKind::None {
+                    self.transition.cancel(gl);
+                }
+            } else {
+                let pw = st.width_px.max(64);
+                let ph = st.height_px.max(64);
+                let resolved = st.transition_cfg.kind.resolve_concrete(st.transition_seq);
+                if self.transition.ensure_fbos(gl, pw, ph) {
+                    if self.transition.is_active() && self.transition.has_new_frame {
+                        if self.transition.progress() >= 0.35 {
+                            self.transition.swap_buffers_for_retrigger();
+                        }
+                        st.prev_theme_id.clear();
+                        st.prev_raw_params.clear();
+                        st.prev_custom_gl = None;
+                    } else {
+                        let can_render_old = !st.prev_theme_id.is_empty()
+                            && st.prev_theme_id == self.active_theme_id;
+                        if can_render_old {
+                            std::mem::swap(&mut st.theme_id, &mut st.prev_theme_id);
+                            std::mem::swap(&mut st.raw_params, &mut st.prev_raw_params);
+                            let mut saved_custom = st.prev_custom_gl.take();
+                            if let Some(ref mut prev_cg) = saved_custom {
+                                std::mem::swap(&mut st.custom_gl, prev_cg);
+                            }
+                            {
+                                let _g = DefaultFboGuard::new(self.transition.old_fbo_id());
+                                (gl.BindFramebuffer)(GL_FRAMEBUFFER, 0);
+                                (gl.Viewport)(0, 0, pw, ph);
+                                (gl.Disable)(GL_SCISSOR_TEST);
+                                (gl.Disable)(GL_DEPTH_TEST);
+                                (gl.Disable)(GL_CULL_FACE);
+                                (gl.Disable)(GL_BLEND);
+                                (gl.DepthMask)(GL_TRUE);
+                                (gl.ClearColor)(0.0, 0.0, 0.0, 1.0);
+                                (gl.Clear)(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                                self.render_active_theme(gl, st);
+                            }
+                            if let Some(mut prev_cg) = saved_custom {
+                                std::mem::swap(&mut st.custom_gl, &mut prev_cg);
+                            }
+                            std::mem::swap(&mut st.theme_id, &mut st.prev_theme_id);
+                            std::mem::swap(&mut st.raw_params, &mut st.prev_raw_params);
+                        }
+                        st.prev_theme_id.clear();
+                        st.prev_raw_params.clear();
+                        st.prev_custom_gl = None;
+                    }
+                    self.transition.begin(resolved, st.transition_cfg);
+                }
+            }
+        }
+
+        if self.transition.is_active() {
+            let pw = st.width_px.max(64);
+            let ph = st.height_px.max(64);
+            if st.low_mode || !self.transition.dims_match(pw, ph) {
+                self.transition.cancel(gl);
+                self.render_active_theme(gl, st);
+            } else {
+                {
+                    let _g = DefaultFboGuard::new(self.transition.new_fbo_id());
+                    (gl.BindFramebuffer)(GL_FRAMEBUFFER, 0);
+                    (gl.Viewport)(0, 0, pw, ph);
+                    (gl.Disable)(GL_SCISSOR_TEST);
+                    (gl.Disable)(GL_DEPTH_TEST);
+                    (gl.Disable)(GL_CULL_FACE);
+                    (gl.Disable)(GL_BLEND);
+                    (gl.DepthMask)(GL_TRUE);
+                    (gl.ClearColor)(0.0, 0.0, 0.0, 1.0);
+                    (gl.Clear)(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                    self.render_active_theme(gl, st);
+                }
+                self.transition.mark_new_frame_ready();
+                self.transition.composite(gl, self.dummy_vao, pw, ph);
+                self.transition.advance_and_maybe_finish(gl, st.last_dt);
+            }
+        } else {
+            self.render_active_theme(gl, st);
+        }
+
+        st.transition_active = self.transition.is_active();
         self.draw_audio_pulse_overlay(gl, st);
     }
 
@@ -1097,6 +1203,21 @@ impl Renderer {
             }
             if let Some(tfr) = self.turkish_flag_renderer.as_mut() {
                 tfr.render(gl, st);
+                return;
+            }
+        }
+        if st.is_lull_focus_theme() {
+            if self.lull_focus_renderer.is_none() && !self.lull_focus_failed {
+                match LullFocusRenderer::new(gl) {
+                    Ok(lfr) => self.lull_focus_renderer = Some(lfr),
+                    Err(err) => {
+                        eprintln!("DiyarDeskGl: lull-focus init failed: {err}");
+                        self.lull_focus_failed = true;
+                    }
+                }
+            }
+            if let Some(lfr) = self.lull_focus_renderer.as_mut() {
+                lfr.render(gl, st, &mut self.text);
                 return;
             }
         }

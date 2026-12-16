@@ -463,6 +463,15 @@ static class Settings
     public static string FocusRuleApps = "obs64.exe, blender.exe, valorant.exe, cs2.exe";
     public static string LastWebViewTheme = "";
     public static bool IconIslands = false;
+    public static string TransitionStyle = "grow";
+    public static readonly string[] ValidTransitions = { "grow", "wipe", "wave", "outer", "center", "fade", "random", "none" };
+    public static bool CaelestiaShell = false;
+    public static string CaelestiaScheme = "caelestia";
+    public static bool CaelestiaAppBar = false;
+    public static bool CaelestiaHideTaskbar = false;
+    public static bool CaelestiaWinKey = true;
+    public static string CaelestiaWsHotkey = "alt";
+    public static readonly string[] ValidCaelestiaWsHotkeys = { "alt", "altshift", "ctrlaltf", "off" };
 
     public static List<Dictionary<string, object>> SanitizeVirtualIcons(object raw)
     {
@@ -546,6 +555,21 @@ static class Settings
             if (root.TryGetValue("focusRuleApps", out v) && v is string) FocusRuleApps = (string)v;
             if (root.TryGetValue("lastWebViewTheme", out v) && v is string) LastWebViewTheme = (string)v;
             if (root.TryGetValue("iconIslands", out v) && v is bool) IconIslands = (bool)v;
+            if (root.TryGetValue("transitionStyle", out v) && v is string)
+            {
+                string ts = ((string)v).Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidTransitions, ts) >= 0) TransitionStyle = ts;
+            }
+            if (root.TryGetValue("caelestiaShell", out v) && v is bool) CaelestiaShell = (bool)v;
+            if (root.TryGetValue("caelestiaScheme", out v) && v is string && !string.IsNullOrEmpty((string)v)) CaelestiaScheme = ((string)v).Trim().ToLowerInvariant();
+            if (root.TryGetValue("caelestiaAppBar", out v) && v is bool) CaelestiaAppBar = (bool)v;
+            if (root.TryGetValue("caelestiaHideTaskbar", out v) && v is bool) CaelestiaHideTaskbar = (bool)v;
+            if (root.TryGetValue("caelestiaWinKey", out v) && v is bool) CaelestiaWinKey = (bool)v;
+            if (root.TryGetValue("caelestiaWsHotkey", out v) && v is string)
+            {
+                string ws = ((string)v).Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidCaelestiaWsHotkeys, ws) >= 0) CaelestiaWsHotkey = ws;
+            }
             Log.Write("已读取设置：主题 " + Theme);
         }
         catch (Exception ex) { Log.Write("读取设置失败（将使用默认值）：" + ex.Message); }
@@ -578,7 +602,14 @@ static class Settings
                 "focusRulesEnabled", FocusRulesEnabled,
                 "focusRuleApps", FocusRuleApps,
                 "lastWebViewTheme", LastWebViewTheme,
-                "iconIslands", IconIslands)), new UTF8Encoding(false));
+                "iconIslands", IconIslands,
+                "transitionStyle", TransitionStyle,
+                "caelestiaShell", CaelestiaShell,
+                "caelestiaScheme", CaelestiaScheme,
+                "caelestiaAppBar", CaelestiaAppBar,
+                "caelestiaHideTaskbar", CaelestiaHideTaskbar,
+                "caelestiaWinKey", CaelestiaWinKey,
+                "caelestiaWsHotkey", CaelestiaWsHotkey)), new UTF8Encoding(false));
         }
         catch (Exception ex) { Log.Write("保存设置失败：" + ex.Message); }
     }
@@ -884,7 +915,7 @@ class HostContext : ApplicationContext
 
     readonly string pageDir;
     readonly NotifyIcon tray;
-    readonly MenuItem pauseItem, nextThemeItem, lowModeItem, rustGlItem, autoStartItem, saveIconsItem, restoreIconsItem, settingsItem, reloadItem, exitItem;
+    readonly MenuItem pauseItem, switcherItem, caelestiaItem, nextThemeItem, lowModeItem, rustGlItem, autoStartItem, saveIconsItem, restoreIconsItem, settingsItem, reloadItem, exitItem;
     readonly System.Windows.Forms.Timer watch;
     readonly EventWaitHandle exitEvent, menuEvent, settingsEvent;
     readonly HotkeyWindow hotkey = new HotkeyWindow();
@@ -903,6 +934,10 @@ class HostContext : ApplicationContext
     IpcControlServer ipcServer;
     SettingsForm settingsWin;
     NativeSettingsForm nativeSettingsWin;
+    ThemeSwitcherOverlay themeSwitcher;
+#if HAS_WPF_VIDEO
+    CaelestiaShellWindow caelestiaShell;
+#endif
     DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
     DateTime lastPlaylistSwitch = DateTime.UtcNow, lastEnvPush = DateTime.MinValue, lastRulePoll = DateTime.MinValue;
     readonly DateTime startupUtc = DateTime.UtcNow;
@@ -927,10 +962,32 @@ class HostContext : ApplicationContext
         menuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.MenuEventName);
         settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.SettingsEventName);
 
-        // 快捷键 Ctrl+Alt+H：在鼠标位置弹出菜单
-        bool hotkeyOk = hotkey.Register(Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.H);
-        hotkey.Pressed += delegate { ShowMenu(); };
+        // 快捷键 Ctrl+Alt+H：菜单，Ctrl+Alt+T：tema karuseli，Ctrl+Alt+←/→：hızlı tema geçişi
+        bool hotkeyOk = hotkey.Register(1, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.H);
+        bool swHotkeyOk = hotkey.Register(2, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.T);
+        bool nextHotkeyOk = hotkey.Register(3, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.Right);
+        bool prevHotkeyOk = hotkey.Register(4, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.Left);
+        bool csHotkeyOk = hotkey.Register(5, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.C);
+        bool csLaunchOk = hotkey.Register(6, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.Space);
+        bool csDashOk = hotkey.Register(7, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.D);
+        bool csSessOk = hotkey.Register(8, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.P);
+        bool csUtilOk = hotkey.Register(9, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.U);
+        hotkey.PressedId += delegate(int hid)
+        {
+            if (hid == 1) ShowMenu();
+            else if (hid == 2) ToggleThemeSwitcher();
+            else if (hid == 3) StepThemeWithOsd(1);
+            else if (hid == 4) StepThemeWithOsd(-1);
+            else if (hid == 5) SetCaelestiaShell(!Settings.CaelestiaShell);
+            else if (hid == 6) OpenCaelestiaDrawer("launcher");
+            else if (hid == 7) OpenCaelestiaDrawer("dashboard");
+            else if (hid == 8) OpenCaelestiaDrawer("session");
+            else if (hid == 9) OpenCaelestiaDrawer("utilities");
+            else if (hid >= 10 && hid <= 14) SwitchCaelestiaWorkspace(hid - 10);
+        };
         Log.Write(hotkeyOk ? "快捷键 Ctrl+Alt+H 已注册" : "快捷键 Ctrl+Alt+H 注册失败（可能被其他程序占用）");
+        Log.Write("Kısayollar: Ctrl+Alt+T=" + swHotkeyOk + ", Ctrl+Alt+Right=" + nextHotkeyOk + ", Ctrl+Alt+Left=" + prevHotkeyOk
+            + ", Caelestia(C/Space/D/P/U)=" + csHotkeyOk + "/" + csLaunchOk + "/" + csDashOk + "/" + csSessOk + "/" + csUtilOk);
 
         pauseItem = new MenuItem(I18n.T("trayPause"), delegate
         {
@@ -938,7 +995,13 @@ class HostContext : ApplicationContext
             pauseItem.Checked = manualPause;
             ForEachWallpaper(delegate(WallpaperForm w) { w.SetManualPause(manualPause); });
         });
-        nextThemeItem = new MenuItem(I18n.Ui("trayNextTheme"), delegate { SwitchNextTheme(); });
+        switcherItem = new MenuItem(I18n.Ui("trayThemeSwitcher"), delegate { ToggleThemeSwitcher(); });
+        caelestiaItem = new MenuItem(I18n.Ui("trayCaelestiaShell"), delegate { SetCaelestiaShell(!Settings.CaelestiaShell); });
+        caelestiaItem.Checked = Settings.CaelestiaShell;
+#if !HAS_WPF_VIDEO
+        caelestiaItem.Enabled = false;
+#endif
+        nextThemeItem = new MenuItem(I18n.Ui("trayNextTheme"), delegate { StepThemeWithOsd(1); });
         lowModeItem = new MenuItem(I18n.T("trayLowMode"), delegate { SetLowMode(!Settings.LowMode); });
         lowModeItem.Checked = Settings.LowMode;
         rustGlItem = new MenuItem(I18n.Ui("rustOpenGl"), delegate { SetRustOpenGl(!Settings.RustOpenGl); });
@@ -981,6 +1044,8 @@ class HostContext : ApplicationContext
         tray.Text = "DiyarDesk";
         tray.ContextMenu = new ContextMenu(new[] {
             settingsItem,
+            switcherItem,
+            caelestiaItem,
             pauseItem,
             nextThemeItem,
             lowModeItem,
@@ -1018,6 +1083,7 @@ class HostContext : ApplicationContext
             catch { }
         };
         StartForm();
+        if (Settings.CaelestiaShell) SetCaelestiaShell(true);
         if (!string.IsNullOrEmpty(startupPreset))
         {
             string appliedName, applyErr;
@@ -1031,6 +1097,8 @@ class HostContext : ApplicationContext
     void ApplyTrayTexts()
     {
         settingsItem.Text = I18n.T("traySettings");
+        if (switcherItem != null) switcherItem.Text = I18n.Ui("trayThemeSwitcher");
+        if (caelestiaItem != null) caelestiaItem.Text = I18n.Ui("trayCaelestiaShell");
         pauseItem.Text = I18n.T("trayPause");
         if (nextThemeItem != null) nextThemeItem.Text = I18n.Ui("trayNextTheme");
         lowModeItem.Text = I18n.T("trayLowMode");
@@ -1527,16 +1595,24 @@ class HostContext : ApplicationContext
 
     bool SwitchThemeById(string id)
     {
+        return SwitchThemeById(id, 0);
+    }
+
+    bool SwitchThemeById(string id, int transitionDir)
+    {
         if (string.IsNullOrEmpty(id) || !ThemeAllowed(id)) return false;
         string page = Themes.PageFor(pageDir, id);
         if (string.IsNullOrEmpty(page) || !Themes.PageExists(pageDir, page)) return false;
         Settings.Theme = id;
         lastPlaylistSwitch = DateTime.UtcNow;
         SaveSoon();
-        ForEachWallpaper(delegate(WallpaperForm w) { w.LoadPage(page, id); });
+        ForEachWallpaper(delegate(WallpaperForm w) { w.LoadPage(page, id, transitionDir); });
         SyncMpvVideo();
         if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "themeChanged", "id", id)));
         if (nativeSettingsWin != null && !nativeSettingsWin.IsDisposed) nativeSettingsWin.SelectThemeUi(id);
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) caelestiaShell.NotifyWallpaperChanged(id);
+#endif
         Log.Write("切换主题：" + id);
         return true;
     }
@@ -1584,7 +1660,60 @@ class HostContext : ApplicationContext
                 "windowAware", Settings.WindowAware,
                 "playlistEnabled", Settings.PlaylistEnabled,
                 "playlistIntervalMin", Settings.PlaylistIntervalMin,
+                "transitionStyle", Settings.TransitionStyle,
+                "caelestiaShell", Settings.CaelestiaShell,
+                "caelestiaScheme", Settings.CaelestiaScheme,
                 "message", "theme=" + Settings.Theme + " rustOpenGl=" + Settings.RustOpenGl + " ownWebView2=" + wvCount + " nativeSettings=" + (nativeSettingsWin != null && !nativeSettingsWin.IsDisposed));
+        }
+        if (cmd == "caelestia")
+        {
+            object actObj, argObj;
+            string act = req.TryGetValue("action", out actObj) ? (actObj as string ?? "toggle").Trim().ToLowerInvariant() : "toggle";
+            string arg = req.TryGetValue("arg", out argObj) ? (argObj as string ?? "").Trim().ToLowerInvariant() : "";
+            if (act == "on") SetCaelestiaShell(true);
+            else if (act == "off") SetCaelestiaShell(false);
+            else if (act == "toggle") SetCaelestiaShell(!Settings.CaelestiaShell);
+            else if (act == "dash" || act == "dashboard") OpenCaelestiaDrawer("dashboard");
+            else if (act == "launcher") OpenCaelestiaDrawer("launcher");
+            else if (act == "session") OpenCaelestiaDrawer("session");
+            else if (act == "utilities") OpenCaelestiaDrawer("utilities");
+            else if (act == "appbar") SetCaelestiaAppBar(!Settings.CaelestiaAppBar);
+            else if (act == "taskbar") SetCaelestiaHideTaskbar(!Settings.CaelestiaHideTaskbar);
+            else if (act == "winkey") SetCaelestiaWinKey(!Settings.CaelestiaWinKey);
+            else if (act == "scheme" && !string.IsNullOrEmpty(arg)) SetCaelestiaScheme(arg);
+            else if (act == "wskey" && !string.IsNullOrEmpty(arg)) SetCaelestiaWsHotkey(arg);
+            else if (act != "status") return Json.Obj("ok", false, "error", "unknown caelestia action: " + act);
+            return Json.Obj("ok", true, "caelestiaShell", Settings.CaelestiaShell, "caelestiaScheme", Settings.CaelestiaScheme, "caelestiaAppBar", Settings.CaelestiaAppBar,
+                "caelestiaHideTaskbar", Settings.CaelestiaHideTaskbar, "caelestiaWinKey", Settings.CaelestiaWinKey,
+                "caelestiaWsHotkey", Settings.CaelestiaWsHotkey,
+                "message", "caelestia=" + Settings.CaelestiaShell + " scheme=" + Settings.CaelestiaScheme + " hideTaskbar=" + Settings.CaelestiaHideTaskbar + " winKey=" + Settings.CaelestiaWinKey + " wsHotkey=" + Settings.CaelestiaWsHotkey);
+        }
+        if (cmd == "switcher")
+        {
+            ToggleThemeSwitcher();
+            return Json.Obj("ok", true, "open", themeSwitcher != null && themeSwitcher.IsInteractiveOpen, "theme", Settings.Theme, "message", "switcher toggled");
+        }
+        if (cmd == "next")
+        {
+            StepThemeWithOsd(1);
+            return Json.Obj("ok", true, "theme", Settings.Theme, "message", "theme=" + Settings.Theme);
+        }
+        if (cmd == "prev")
+        {
+            StepThemeWithOsd(-1);
+            return Json.Obj("ok", true, "theme", Settings.Theme, "message", "theme=" + Settings.Theme);
+        }
+        if (cmd == "transition")
+        {
+            object stObj;
+            string st = req.TryGetValue("style", out stObj) ? (stObj as string ?? "status").Trim().ToLowerInvariant() : "status";
+            if (st != "status")
+            {
+                if (Array.IndexOf(Settings.ValidTransitions, st) < 0)
+                    return Json.Obj("ok", false, "error", "unknown transition style: " + st);
+                SetTransitionStyle(st);
+            }
+            return Json.Obj("ok", true, "transitionStyle", Settings.TransitionStyle, "message", "transition=" + Settings.TransitionStyle);
         }
         if (cmd == "setwp")
         {
@@ -1893,8 +2022,294 @@ class HostContext : ApplicationContext
         Settings.Theme = id;
         lastPlaylistSwitch = DateTime.UtcNow;
         SaveSoon();
-        ForEachWallpaper(delegate(WallpaperForm w) { w.LoadPage(page, id); });
+        ForEachWallpaper(delegate(WallpaperForm w) { w.LoadPage(page, id, 0); });
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) caelestiaShell.NotifyWallpaperChanged(id);
+#endif
         Log.Write("切换主题（Native UI）：" + id);
+    }
+
+    public void SetCaelestiaShellFromUi(bool enabled) { SetCaelestiaShell(enabled); }
+    public void SetCaelestiaSchemeFromUi(string scheme) { SetCaelestiaScheme(scheme); }
+    public void SetCaelestiaWsHotkeyFromUi(string preset) { SetCaelestiaWsHotkey(preset); }
+    public void SetCaelestiaHideTaskbarFromUi(bool enabled) { SetCaelestiaHideTaskbar(enabled); }
+    public void SetCaelestiaWinKeyFromUi(bool enabled) { SetCaelestiaWinKey(enabled); }
+
+    void BroadcastCaelestiaState()
+    {
+        if (settingsWin != null && !settingsWin.IsDisposed)
+        {
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "caelestiaState",
+                "enabled", Settings.CaelestiaShell,
+                "scheme", Settings.CaelestiaScheme,
+                "appBar", Settings.CaelestiaAppBar,
+                "hideTaskbar", Settings.CaelestiaHideTaskbar,
+                "winKey", Settings.CaelestiaWinKey,
+                "wsHotkey", Settings.CaelestiaWsHotkey)));
+        }
+        SyncNativeSettingsGlobals();
+    }
+
+    void RefreshCaelestiaWorkspaceHotkeys()
+    {
+        for (int id = 10; id <= 14; id++) hotkey.Unregister(id);
+#if HAS_WPF_VIDEO
+        string preset = (Settings.CaelestiaWsHotkey ?? "alt").Trim().ToLowerInvariant();
+        if (!Settings.CaelestiaShell || preset == "off") return;
+
+        uint mods = Native.MOD_ALT | Native.MOD_NOREPEAT;
+        Keys[] keys = new Keys[] { Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5 };
+        if (preset == "altshift")
+        {
+            mods = Native.MOD_ALT | Native.MOD_SHIFT | Native.MOD_NOREPEAT;
+        }
+        else if (preset == "ctrlaltf")
+        {
+            mods = Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT;
+            keys = new Keys[] { Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F5 };
+        }
+        int okCount = 0;
+        for (int i = 0; i < 5; i++)
+        {
+            if (hotkey.Register(10 + i, mods, keys[i])) okCount++;
+        }
+        Log.Write("Caelestia workspace hotkeys (" + preset + "): " + okCount + "/5 registered");
+#endif
+    }
+
+    public void SwitchCaelestiaWorkspace(int index)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null && Settings.CaelestiaShell) caelestiaShell.SwitchWorkspace(index);
+        else WinVirtualDesktopBridge.SwitchToIndex(index);
+#endif
+    }
+
+    public void SetCaelestiaShell(bool enabled)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        Settings.CaelestiaShell = enabled;
+        SaveSoon();
+        if (caelestiaItem != null) caelestiaItem.Checked = enabled;
+        RefreshCaelestiaWorkspaceHotkeys();
+        BroadcastCaelestiaState();
+        if (enabled)
+        {
+            if (caelestiaShell == null) caelestiaShell = new CaelestiaShellWindow(this, pageDir);
+            caelestiaShell.ShowShell();
+        }
+        else if (caelestiaShell != null)
+        {
+            caelestiaShell.HideShellInternal();
+        }
+        Log.Write("Caelestia Shell: " + (enabled ? "enabled" : "disabled"));
+#else
+        Settings.CaelestiaShell = false;
+        if (caelestiaItem != null) caelestiaItem.Checked = false;
+        RefreshCaelestiaWorkspaceHotkeys();
+        BroadcastCaelestiaState();
+#endif
+    }
+
+    public void OpenCaelestiaDrawer(string drawer)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        if (!Settings.CaelestiaShell) SetCaelestiaShell(true);
+        if (caelestiaShell != null) caelestiaShell.ToggleDrawer(drawer);
+#endif
+    }
+
+    public void SetCaelestiaScheme(string scheme)
+    {
+        if (string.IsNullOrEmpty(scheme)) return;
+        Settings.CaelestiaScheme = scheme.Trim().ToLowerInvariant();
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) caelestiaShell.ApplySchemeById(Settings.CaelestiaScheme);
+#endif
+        BroadcastCaelestiaState();
+    }
+
+    public void SetCaelestiaAppBar(bool enabled)
+    {
+        Settings.CaelestiaAppBar = enabled;
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null && Settings.CaelestiaShell) caelestiaShell.ShowShell();
+#endif
+        BroadcastCaelestiaState();
+    }
+
+    public void SetCaelestiaHideTaskbar(bool enabled)
+    {
+        Settings.CaelestiaHideTaskbar = enabled;
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) caelestiaShell.SyncTaskbarHidden();
+#endif
+        BroadcastCaelestiaState();
+    }
+
+    public void SetCaelestiaWinKey(bool enabled)
+    {
+        Settings.CaelestiaWinKey = enabled;
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) caelestiaShell.SyncSuperKeyHook();
+#endif
+        BroadcastCaelestiaState();
+    }
+
+    public void SetCaelestiaWsHotkey(string preset)
+    {
+        string norm = (preset ?? "alt").Trim().ToLowerInvariant();
+        if (Array.IndexOf(Settings.ValidCaelestiaWsHotkeys, norm) < 0) norm = "alt";
+        Settings.CaelestiaWsHotkey = norm;
+        SaveSoon();
+        RefreshCaelestiaWorkspaceHotkeys();
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) caelestiaShell.RefreshWorkspaceTooltip();
+#endif
+        BroadcastCaelestiaState();
+    }
+
+    public void ToggleManualPauseFromShell()
+    {
+        manualPause = !manualPause;
+        if (pauseItem != null) pauseItem.Checked = manualPause;
+        ForEachWallpaper(delegate(WallpaperForm w) { w.SetManualPause(manualPause); });
+    }
+
+    public void ReloadFromShell()
+    {
+        if (form != null) form.Reload();
+    }
+
+    public void OpenSettingsFromShell()
+    {
+        OpenSettings();
+    }
+
+    public bool IsManualPaused()
+    {
+        return manualPause;
+    }
+
+    public void SwitchThemeFromSwitcher(string id, int transitionDir)
+    {
+        SwitchThemeById(id, transitionDir);
+    }
+
+    public string GetTransitionStyle()
+    {
+        return Settings.TransitionStyle;
+    }
+
+    public void SetTransitionStyleFromUi(string style)
+    {
+        SetTransitionStyle(style);
+    }
+
+    void SetTransitionStyle(string style)
+    {
+        string clean = (style ?? "grow").Trim().ToLowerInvariant();
+        if (Array.IndexOf(Settings.ValidTransitions, clean) < 0) return;
+        Settings.TransitionStyle = clean;
+        SaveSoon();
+        SyncNativeSettingsGlobals();
+        if (themeSwitcher != null && !themeSwitcher.IsDisposed)
+            themeSwitcher.NotifyTransitionStyleChanged();
+        Log.Write("Tema geçiş efekti: " + clean);
+    }
+
+    List<string> SwitcherThemeIds()
+    {
+        var ids = ReadyThemeIds();
+        if (Settings.RustOpenGl)
+        {
+            var nativeIds = new List<string>();
+            for (int i = 0; i < ids.Count; i++)
+                if (WallpaperForm.IsNativeGlTheme(ids[i]) || WallpaperForm.IsNativeVideoTheme(ids[i]))
+                    nativeIds.Add(ids[i]);
+            if (nativeIds.Count > 1) return nativeIds;
+        }
+        return ids;
+    }
+
+    public List<SwitcherThemeItem> BuildSwitcherItems()
+    {
+        var items = new List<SwitcherThemeItem>();
+        var allowedIds = new HashSet<string>(SwitcherThemeIds(), StringComparer.OrdinalIgnoreCase);
+
+        var allDefs = new List<Dictionary<string, object>>();
+        allDefs.AddRange(Themes.LoadBuiltIn(pageDir));
+        var customDefs = CustomThemes.Load();
+        for (int i = 0; i < customDefs.Count; i++) allDefs.Add(customDefs[i]);
+
+        for (int i = 0; i < allDefs.Count; i++)
+        {
+            var th = allDefs[i];
+            string id = th.ContainsKey("id") ? (th["id"] as string ?? "") : "";
+            string status = th.ContainsKey("status") ? (th["status"] as string ?? "") : "";
+            if (string.IsNullOrEmpty(id) || !string.Equals(status, "ready", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!allowedIds.Contains(id)) continue;
+
+            string rawName = th.ContainsKey("name") ? (th["name"] as string ?? id) : id;
+            string rawDesc = th.ContainsKey("desc") ? (th["desc"] as string ?? "") : "";
+            string cat = th.ContainsKey("category") ? (th["category"] as string ?? "") : "";
+            string thumbCss = th.ContainsKey("thumb") ? (th["thumb"] as string ?? "") : "";
+            bool adaptive = th.ContainsKey("adaptive") && th["adaptive"] is bool && (bool)th["adaptive"];
+            bool isCustom = id.StartsWith("custom-", StringComparison.OrdinalIgnoreCase) || string.Equals(cat, "custom", StringComparison.OrdinalIgnoreCase);
+
+            Color[] grad = ThemeThumbHelper.ParseGradient(thumbCss);
+            items.Add(new SwitcherThemeItem
+            {
+                Id = id,
+                Name = isCustom ? rawName : I18n.ThemeName(id, rawName),
+                Desc = isCustom ? rawDesc : I18n.ThemeDesc(id, rawDesc),
+                Category = cat,
+                ThumbCss = thumbCss,
+                IsNativeGl = WallpaperForm.IsNativeGlTheme(id),
+                IsNativeVideo = WallpaperForm.IsNativeVideoTheme(id),
+                IsAdaptive = adaptive,
+                IsCustom = isCustom,
+                Gradient = grad,
+                AccentColor = ThemeThumbHelper.PickAccentColor(grad)
+            });
+        }
+        return items;
+    }
+
+    public void ToggleThemeSwitcher()
+    {
+        if (exiting) return;
+        if (themeSwitcher == null || themeSwitcher.IsDisposed)
+            themeSwitcher = new ThemeSwitcherOverlay(this, pageDir);
+        if (themeSwitcher.IsInteractiveOpen)
+            themeSwitcher.BeginClose();
+        else
+            themeSwitcher.OpenInteractive();
+    }
+
+    public void StepThemeWithOsd(int delta)
+    {
+        if (exiting) return;
+        var ids = SwitcherThemeIds();
+        if (ids.Count <= 1) return;
+        int cur = ids.IndexOf(Settings.Theme);
+        if (cur < 0) cur = 0;
+        int dir = delta >= 0 ? 1 : -1;
+        int nextIdx = ((cur + dir) % ids.Count + ids.Count) % ids.Count;
+        string targetId = ids[nextIdx];
+        if (SwitchThemeById(targetId, dir))
+        {
+            if (themeSwitcher == null || themeSwitcher.IsDisposed)
+                themeSwitcher = new ThemeSwitcherOverlay(this, pageDir);
+            themeSwitcher.ShowOsdStep(targetId, dir);
+        }
     }
 
     public void SetParamFromNative(string theme, string key, object val)
@@ -1976,19 +2391,22 @@ class HostContext : ApplicationContext
 
     public void SwitchNextTheme()
     {
-        var ids = ReadyThemeIds();
-        if (Settings.RustOpenGl)
-        {
-            var nativeIds = new List<string>();
-            for (int i = 0; i < ids.Count; i++)
-                if (WallpaperForm.IsNativeGlTheme(ids[i]) || WallpaperForm.IsNativeVideoTheme(ids[i]))
-                    nativeIds.Add(ids[i]);
-            if (nativeIds.Count > 1) ids = nativeIds;
-        }
+        var ids = SwitcherThemeIds();
         if (ids.Count <= 1) return;
         int idx = ids.IndexOf(Settings.Theme);
+        if (idx < 0) idx = 0;
         string next = ids[(idx + 1) % ids.Count];
-        SwitchThemeById(next);
+        SwitchThemeById(next, 1);
+    }
+
+    public void SwitchPrevTheme()
+    {
+        var ids = SwitcherThemeIds();
+        if (ids.Count <= 1) return;
+        int idx = ids.IndexOf(Settings.Theme);
+        if (idx < 0) idx = 0;
+        string prev = ids[(idx - 1 + ids.Count) % ids.Count];
+        SwitchThemeById(prev, -1);
     }
 
     bool ChooseImportEngine(string filePath, Form owner, out string chosenEngine, out bool allowNative)
@@ -2266,6 +2684,10 @@ class HostContext : ApplicationContext
                 Rectangle scr = Screen.PrimaryScreen.Bounds;
                 bool nativeActive = form != null && form.NativeGlActive;
                 double wvMemMb = Math.Round(WebView2MemBytes() / 1048576.0, 1);
+                bool caelestiaAvail = false;
+#if HAS_WPF_VIDEO
+                caelestiaAvail = true;
+#endif
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
                     "screen", Json.Obj("w", scr.Width, "h", scr.Height), "autostart", IsAutoStart(),
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
@@ -2279,7 +2701,11 @@ class HostContext : ApplicationContext
                     "nativeActive", nativeActive, "webview2MemMb", wvMemMb, "ramMb", TotalHostRamMb(),
                     "canIconSnapshot", true, "iconSnapshot", DesktopIconSnapshotStore.GetStatus(),
                     "focusRulesEnabled", Settings.FocusRulesEnabled, "focusRuleApps", Settings.FocusRuleApps,
-                    "iconIslands", Settings.IconIslands)));
+                    "iconIslands", Settings.IconIslands,
+                    "caelestiaAvailable", caelestiaAvail, "caelestiaShell", Settings.CaelestiaShell,
+                    "caelestiaScheme", Settings.CaelestiaScheme, "caelestiaAppBar", Settings.CaelestiaAppBar,
+                    "caelestiaHideTaskbar", Settings.CaelestiaHideTaskbar, "caelestiaWinKey", Settings.CaelestiaWinKey,
+                    "caelestiaWsHotkey", Settings.CaelestiaWsHotkey)));
                 if (updateVersion != null) PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
@@ -2552,6 +2978,48 @@ class HostContext : ApplicationContext
             case "syncLockscreen":
                 SyncLockscreen();
                 break;
+            case "caelestiaShell":
+            {
+                object csv;
+                if (m.TryGetValue("v", out csv) && csv is bool) SetCaelestiaShell((bool)csv);
+                break;
+            }
+            case "caelestiaScheme":
+            {
+                object csc;
+                if (m.TryGetValue("v", out csc) && csc is string) SetCaelestiaScheme((string)csc);
+                break;
+            }
+            case "caelestiaAppBar":
+            {
+                object cab;
+                if (m.TryGetValue("v", out cab) && cab is bool) SetCaelestiaAppBar((bool)cab);
+                break;
+            }
+            case "caelestiaDrawer":
+            {
+                object cdr;
+                if (m.TryGetValue("v", out cdr) && cdr is string) OpenCaelestiaDrawer((string)cdr);
+                break;
+            }
+            case "caelestiaWsHotkey":
+            {
+                object cwv;
+                if (m.TryGetValue("v", out cwv) && cwv is string) SetCaelestiaWsHotkey((string)cwv);
+                break;
+            }
+            case "caelestiaHideTaskbar":
+            {
+                object cht;
+                if (m.TryGetValue("v", out cht) && cht is bool) SetCaelestiaHideTaskbar((bool)cht);
+                break;
+            }
+            case "caelestiaWinKey":
+            {
+                object cwk;
+                if (m.TryGetValue("v", out cwk) && cwk is bool) SetCaelestiaWinKey((bool)cwk);
+                break;
+            }
         }
     }
 
@@ -3162,6 +3630,10 @@ class HostContext : ApplicationContext
         if (saveDue != DateTime.MaxValue) Settings.Save();
         if (nativeSettingsWin != null) { try { nativeSettingsWin.Close(); } catch { } }
         if (settingsWin != null) { try { settingsWin.DisposeWebViewTree(); settingsWin.Close(); } catch { } }
+        if (themeSwitcher != null && !themeSwitcher.IsDisposed) { try { themeSwitcher.Close(); themeSwitcher.Dispose(); } catch { } }
+#if HAS_WPF_VIDEO
+        if (caelestiaShell != null) { try { caelestiaShell.Dispose(); } catch { } caelestiaShell = null; }
+#endif
         hotkey.Dispose();
         tray.Visible = false;
         if (ipcServer != null) ipcServer.Stop();
@@ -3180,7 +3652,8 @@ class HostContext : ApplicationContext
 class HotkeyWindow : NativeWindow, IDisposable
 {
     public event EventHandler Pressed;
-    bool registered;
+    public event Action<int> PressedId;
+    readonly HashSet<int> registeredIds = new HashSet<int>();
 
     public HotkeyWindow()
     {
@@ -3191,20 +3664,44 @@ class HotkeyWindow : NativeWindow, IDisposable
 
     public bool Register(uint modifiers, Keys key)
     {
-        registered = Native.RegisterHotKey(Handle, 1, modifiers, (uint)key);
-        return registered;
+        return Register(1, modifiers, key);
+    }
+
+    public bool Register(int id, uint modifiers, Keys key)
+    {
+        if (registeredIds.Contains(id))
+        {
+            Native.UnregisterHotKey(Handle, id);
+            registeredIds.Remove(id);
+        }
+        bool ok = Native.RegisterHotKey(Handle, id, modifiers, (uint)key);
+        if (ok) registeredIds.Add(id);
+        return ok;
+    }
+
+    public void Unregister(int id)
+    {
+        if (!registeredIds.Contains(id)) return;
+        Native.UnregisterHotKey(Handle, id);
+        registeredIds.Remove(id);
     }
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == 0x0312 /* WM_HOTKEY */ && Pressed != null) Pressed(this, EventArgs.Empty);
+        if (m.Msg == 0x0312 /* WM_HOTKEY */)
+        {
+            int id = m.WParam.ToInt32();
+            if (PressedId != null) PressedId(id);
+            if (id == 1 && Pressed != null) Pressed(this, EventArgs.Empty);
+        }
         base.WndProc(ref m);
     }
 
     public void Dispose()
     {
-        if (registered) Native.UnregisterHotKey(Handle, 1);
-        registered = false;
+        foreach (int id in registeredIds)
+            Native.UnregisterHotKey(Handle, id);
+        registeredIds.Clear();
         if (Handle != IntPtr.Zero) DestroyHandle();
     }
 }
@@ -3873,6 +4370,7 @@ class WallpaperForm : Form
 
     string page;                                        // 当前主题的页面（themes.json 里的 page）
     string themeId;                                     // 当前主题 ID（供 Rust OpenGL 引擎切换）
+    int pendingTransitionDir;
     public Func<string> SettingsJson;                   // 页面就绪时先发给它的设置消息
     public Func<string> VirtualStateJson;
     public event Action<bool> AudioPlayChanged;
@@ -4163,7 +4661,8 @@ class WallpaperForm : Form
             || string.Equals(p, "ascii-shark.html", StringComparison.OrdinalIgnoreCase)
             || string.Equals(p, "ascii-lotus.html", StringComparison.OrdinalIgnoreCase)
             || string.Equals(p, "ascii-cat-knight.html", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(p, "turkish-flag.html", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(p, "turkish-flag.html", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p, "lull-focus.html", StringComparison.OrdinalIgnoreCase);
     }
 
     static readonly HashSet<string> NativeGlThemes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -4174,7 +4673,7 @@ class WallpaperForm : Form
         "voxelcraft", "papercut", "istanbul", "software-world", "rift", "strike", "pocket", "roach",
         "ai-mascots", "cat-shore", "persephone", "eye-within-words", "cosmic-eye",
         "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight",
-        "turkish-flag"
+        "turkish-flag", "lull-focus"
     };
 
     public static bool IsNativeGlTheme(string tid)
@@ -4226,12 +4725,22 @@ class WallpaperForm : Form
         string tid = !string.IsNullOrEmpty(themeId) ? themeId : (Settings.Theme ?? "material-impulse-gl");
         glHost.SetLowMode(lowMode);
         glHost.PostJson(Json.Stringify(Json.Obj("t", "lowMode", "v", lowMode)));
+        string trKind = lowMode ? "none" : (Settings.TransitionStyle ?? "grow");
+        glHost.PostJson(Json.Stringify(Json.Obj(
+            "t", "transition",
+            "kind", trKind,
+            "duration", 0.72,
+            "angle", 30.0,
+            "dir", pendingTransitionDir,
+            "origin", new object[] { 0.5, 0.5 }
+        )));
+        pendingTransitionDir = 0;
         glHost.PostJson(Json.Stringify(Json.Obj("t", "theme", "id", tid)));
         string customGlMsg = CustomThemes.BuildCustomGlMessage(tid);
         if (!string.IsNullOrEmpty(customGlMsg)) glHost.PostJson(customGlMsg);
         glHost.PostJson(EnvironmentHelper.BuildSolarMessage(Settings.SolarSync));
         if (SettingsJson != null) glHost.PostJson(SettingsJson());
-        SetMediaSubscribed(IsImpulseThemeId(tid));
+        SetMediaSubscribed(IsImpulseThemeId(tid) || string.Equals(tid, "lull-focus", StringComparison.OrdinalIgnoreCase));
         lastIcons = ""; lastWindows = ""; lastPause = -1;
         PollIcons(); PollWindows(); PollForeground();
     }
@@ -4336,7 +4845,7 @@ class WallpaperForm : Form
     string PageUrl { get { return WebCustomHelper.PageUrl(page) + "?wallpaper=1" + (lowMode ? "&low=1" : ""); } }
 
     // 切换主题：换页面；新页面就绪后会重新收到设置和图标
-    public async void LoadPage(string newPage, string newThemeId = null)
+    public async void LoadPage(string newPage, string newThemeId = null, int transitionDir = 0)
     {
         allowMoveIcons = false;
         reader.ResetOrbitalPositions();
@@ -4346,6 +4855,7 @@ class WallpaperForm : Form
         uiMouseCaptured = false;
         page = newPage;
         themeId = !string.IsNullOrEmpty(newThemeId) ? newThemeId : (Settings.Theme ?? "");
+        pendingTransitionDir = transitionDir;
 
         if (ShouldUseNativeGl(newPage, themeId))
         {
@@ -6659,7 +7169,7 @@ static class Native
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, out bool pvParam, uint fWinIni);
     [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
-    public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     public const int SW_SHOW = 5, SW_RESTORE = 9;
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint modifiers, uint vk);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
