@@ -40,23 +40,22 @@ sealed class WinResourceWatchdog
         lastCheck = DateTime.UtcNow;
         try
         {
-            long totalWs = 0;
-            using (Process browser = Process.GetProcessById((int)webViewBrowserPid))
+            // Inspect only DiyarDesk's own WebView2 browser/renderer process tree
+            // (never other Windows apps' msedgewebview2.exe such as Teams or Widgets).
+            HashSet<uint> ownedPids = WebViewProcessGuard.CollectWebViewPidsUnder(new uint[] { webViewBrowserPid });
+            ownedPids.Add(webViewBrowserPid);
+            long maxSingle = 0;
+            foreach (uint pid in ownedPids)
             {
-                totalWs += browser.WorkingSet64;
-            }
-            // Also sum msedgewebview2 renderer siblings if excessive
-            Process[] procs = Process.GetProcessesByName("msedgewebview2");
-            long maxSingle = totalWs;
-            for (int i = 0; i < procs.Length; i++)
-            {
+                Process proc = null;
                 try
                 {
-                    long ws = procs[i].WorkingSet64;
+                    proc = Process.GetProcessById((int)pid);
+                    long ws = proc.WorkingSet64;
                     if (ws > maxSingle) maxSingle = ws;
                 }
                 catch { }
-                finally { try { procs[i].Dispose(); } catch { } }
+                finally { if (proc != null) { try { proc.Dispose(); } catch { } } }
             }
             if (maxSingle >= maxRssBytes)
             {

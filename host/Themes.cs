@@ -1264,15 +1264,37 @@ static class CustomThemes
         if (!string.IsNullOrEmpty(cargoBinDir) && curPath.IndexOf(cargoBinDir, StringComparison.OrdinalIgnoreCase) < 0)
             psi.EnvironmentVariables["PATH"] = cargoBinDir + ";" + curPath;
 
+        var stdoutSb = new StringBuilder();
+        var stderrSb = new StringBuilder();
+        var outLock = new object();
         using (var proc = Process.Start(psi))
         {
-            string stdout = proc.StandardOutput.ReadToEnd();
-            string stderr = proc.StandardError.ReadToEnd();
+            proc.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+            {
+                if (e.Data == null) return;
+                lock (outLock)
+                {
+                    if (stdoutSb.Length < 262144) stdoutSb.AppendLine(e.Data);
+                }
+            };
+            proc.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+            {
+                if (e.Data == null) return;
+                lock (outLock)
+                {
+                    if (stderrSb.Length < 262144) stderrSb.AppendLine(e.Data);
+                }
+            };
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
             if (!proc.WaitForExit(300000))
             {
                 try { proc.Kill(); } catch { }
                 throw new InvalidOperationException("Cargo derlemesi zaman aşımına uğradı.");
             }
+            proc.WaitForExit();
+            string stdout = stdoutSb.ToString();
+            string stderr = stderrSb.ToString();
             if (proc.ExitCode != 0)
             {
                 string raw = string.IsNullOrEmpty(stderr) ? stdout : stderr;

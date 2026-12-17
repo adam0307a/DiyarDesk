@@ -172,6 +172,10 @@ static class Json
 static class Settings
 {
     static readonly string FilePath = Path.Combine(Log.DataDir, "settings.json");
+    static readonly string BackupPath = FilePath + ".bak";
+    static readonly string TempPath = FilePath + ".tmp";
+    static readonly object SaveLock = new object();
+    static bool mainFileDamaged;
     public static string Theme = "papercut";
     public static string Lang = "auto";                // 界面语言："auto"（跟随系统）或 I18n.Supported 里的一种
     public static Dictionary<string, Dictionary<string, object>> Params = new Dictionary<string, Dictionary<string, object>>();
@@ -245,13 +249,52 @@ static class Settings
         return result;
     }
 
+    static Dictionary<string, object> ReadRoot(string path)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var root = Json.Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+            if (root == null) Log.Write("Settings file is empty or not a JSON object: " + path);
+            return root;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Settings file could not be read (" + path + "): " + ex.Message);
+            return null;
+        }
+    }
+
+    // Write to a temp file, flush it to disk, then swap it in atomically.
+    // A crash or power loss leaves either the old or the new settings.json, never a truncated file.
+    static void WriteAtomic(string json)
+    {
+        lock (SaveLock)
+        {
+            byte[] data = new UTF8Encoding(false).GetBytes(json);
+            using (var fs = new FileStream(TempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(data, 0, data.Length);
+                fs.Flush(true);
+            }
+            if (!File.Exists(FilePath)) File.Move(TempPath, FilePath);
+            else File.Replace(TempPath, FilePath, mainFileDamaged ? null : BackupPath, true);
+            mainFileDamaged = false;
+        }
+    }
+
     public static void Load()
     {
         try
         {
-            if (!File.Exists(FilePath)) return;
-            var root = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>;
-            if (root == null) return;
+            var root = ReadRoot(FilePath);
+            if (root == null)
+            {
+                mainFileDamaged = File.Exists(FilePath);
+                root = ReadRoot(BackupPath);
+                if (root == null) return;
+                Log.Write("Settings restored from backup: " + BackupPath);
+            }
             object v;
             if (root.TryGetValue("theme", out v) && v is string) Theme = (string)v;
             if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
@@ -322,7 +365,7 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, Json.Stringify(Json.Obj(
+            WriteAtomic(Json.Stringify(Json.Obj(
                 "version", 1,
                 "theme", Theme,
                 "lang", Lang,
@@ -352,7 +395,7 @@ static class Settings
                 "caelestiaAppBar", CaelestiaAppBar,
                 "caelestiaHideTaskbar", CaelestiaHideTaskbar,
                 "caelestiaWinKey", CaelestiaWinKey,
-                "caelestiaWsHotkey", CaelestiaWsHotkey)), new UTF8Encoding(false));
+                "caelestiaWsHotkey", CaelestiaWsHotkey)));
         }
         catch (Exception ex) { Log.Write("保存设置失败：" + ex.Message); }
     }

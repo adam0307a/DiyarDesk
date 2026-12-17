@@ -115,8 +115,12 @@
 
   /* ---------- 主题 ---------- */
   .themes { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  .collection-head { flex: none; padding: 2px 4px 22px; }
-  .collection-head { margin-bottom: 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  /* Tips, promo cards and the theme grid scroll together, so banners can never squeeze the grid out of the window. */
+  .themes-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 0 -8px 0 -4px; padding: 2px 8px 0 4px; }
+  .themes-scroll::-webkit-scrollbar { width: 8px; }
+  .themes-scroll::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
+  .collection-head { flex: none; padding: 2px 4px 6px; }
+  .collection-head { margin-bottom: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .collection-head-copy { min-width: 0; }
   .import-actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
   .theme-search {
@@ -161,7 +165,7 @@
     border-style: solid; border-color: rgba(16, 185, 129, .45);
     background: rgba(16, 185, 129, .14); color: #059669;
   }
-  .category-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .category-bar { position: sticky; top: -2px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -4px 4px; padding: 6px 4px 8px; background: var(--bg); }
   .cat-chip {
     padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent;
     color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
@@ -188,10 +192,9 @@
   .collection-head p { color: var(--muted); font-size: 12px; margin-top: 8px; }
   .section-title { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; margin-bottom: 10px; }
   /* 按宽度自动排几列，主题多了就往下滚（以后会有很多辑、上百个主题） */
-  .theme-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-    align-content: start; gap: 16px; padding: 4px 8px 18px 4px; margin-left: -4px; margin-right: -8px; }
-  .theme-list::-webkit-scrollbar { width: 8px; }
-  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
+  .theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    align-content: start; gap: 16px; padding: 4px 0 18px; }
+  .theme-list[hidden] { display: none; }
   .theme {
     position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; border-radius: 22px; border: 1px solid transparent;
     background: var(--panel); text-align: left; color: inherit; font: inherit; cursor: pointer;
@@ -508,6 +511,18 @@
   .caelestia-card input:checked + .switch { background: linear-gradient(135deg, #db2777, #f472b6); }
   .caelestia-card input:checked + .switch::after { transform: translateX(20px); }
   .caelestia-card input:focus-visible + .switch { box-shadow: 0 0 0 3px rgba(236, 72, 153, .35); }
+  /* While the first-run tip is open the promo cards shrink to one slim row, leaving room for the theme grid. */
+  .welcome-tip:not([hidden]) ~ .promo-cards { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+  .welcome-tip:not([hidden]) ~ .promo-cards > .rust-gl-card,
+  .welcome-tip:not([hidden]) ~ .promo-cards > .caelestia-card { flex: 1 1 240px; min-width: 0; margin: 0; padding: 8px 12px; }
+  .welcome-tip:not([hidden]) ~ .promo-cards > .hint { order: 1; flex: 1 1 100%; margin: 0 !important; }
+  .welcome-tip:not([hidden]) ~ .promo-cards .rust-gl-copy p,
+  .welcome-tip:not([hidden]) ~ .promo-cards .engine-pill,
+  .welcome-tip:not([hidden]) ~ .promo-cards .ram-pill,
+  .welcome-tip:not([hidden]) ~ .promo-cards .caelestia-pill { display: none; }
+  .welcome-tip:not([hidden]) ~ .promo-cards .rust-gl-icon,
+  .welcome-tip:not([hidden]) ~ .promo-cards .caelestia-icon { width: 28px; height: 28px; border-radius: 9px; }
+  .caelestia-controls[hidden] { display: none; }
   .caelestia-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-left: 54px; }
   .caelestia-select-wrap {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px;
@@ -669,6 +684,7 @@
         <button class="ghost-btn import-help-btn" id="importHelpOpen" data-i18n-title="importHelpBtnTitle" title="查看支持的导入格式与说明" aria-label="Import guide">?</button>
       </div>
     </div>
+    <div class="themes-scroll">
     <div class="welcome-tip" id="welcomeTip" hidden>
       <div class="welcome-tip-head">
         <div>
@@ -694,6 +710,7 @@
       </div>
       <div class="welcome-icon-mission" id="welcomeIconStatus" data-i18n="welcomeIconTask">Try dragging any desktop icon right now to watch the scene react!</div>
     </div>
+    <div class="promo-cards">
     <label class="rust-gl-card" id="rustOpenGlRow" data-i18n-title="rustOpenGlTitle" title="Fast &amp; lightweight: saves up to 900 MB RAM by switching wallpapers and settings to native Rust OpenGL 3.3 with zero WebView2 processes">
       <span class="rust-gl-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -727,7 +744,7 @@
         </div>
         <label class="rust-gl-toggle"><input type="checkbox" id="caelestiaShell"><i class="switch"></i></label>
       </div>
-      <div class="caelestia-controls">
+      <div class="caelestia-controls" id="caelestiaControls" hidden>
         <label class="caelestia-select-wrap">
           <span data-i18n="caelestiaSchemeLabel">Palette</span>
           <select class="caelestia-select" id="caelestiaScheme" aria-label="Caelestia palette">
@@ -764,6 +781,7 @@
         </label>
       </div>
     </div>
+    </div>
     <div class="update-notice" id="updateNotice" hidden role="status" aria-live="polite">
       <span class="update-symbol" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5"/><path d="M4 12v3.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V12"/></svg></span>
       <div class="update-copy"><b data-i18n="updateAvailable">有更新可用</b><p id="updateVersion"></p></div>
@@ -777,6 +795,7 @@
       <button type="button" class="ghost-btn" id="themeSearchClear" data-i18n="searchThemesClear">Clear search</button>
     </div>
     <div class="theme-list" id="themes"></div>
+    </div>
   </section>
 
   <div class="side">
@@ -1015,6 +1034,15 @@ function browserLang() {
     if (LANGS[x.slice(0, 2)]) return x.slice(0, 2);
   }
   return 'en';
+}
+function queryLang() {
+  const raw = new URLSearchParams(location.search).get('lang');
+  if (!raw) return '';
+  const low = raw.trim().toLowerCase();
+  for (const code of Object.keys(LANGS)) {
+    if (code.toLowerCase() === low) return code;
+  }
+  return '';
 }
 // 主题名、说明、分组、参数按界面语言换：当前语言 → 英文 → themes.json 原文（简体中文）
 function localizeRegistry() {
@@ -1324,7 +1352,7 @@ $('themes').addEventListener('click', e => {
   if (!b || b.disabled) return;
   if (b.dataset.id === '__caelestia-shell__') {
     state.caelestiaShell = !state.caelestiaShell;
-    if ($('caelestiaShell')) $('caelestiaShell').checked = state.caelestiaShell;
+    syncCaelestiaShellUi();
     send({ t: 'caelestiaShell', v: state.caelestiaShell });
     renderThemes();
     return;
@@ -1631,10 +1659,16 @@ if ($('releaseWebView2Btn')) {
     setTimeout(() => { if (btn) btn.disabled = false; }, 2500);
   });
 }
+// Palette, drawer buttons and hotkeys only matter while the shell runs, so they stay folded away when it is off.
+function syncCaelestiaShellUi() {
+  if ($('caelestiaShell')) $('caelestiaShell').checked = state.caelestiaShell;
+  if ($('caelestiaControls')) $('caelestiaControls').hidden = !state.caelestiaShell;
+}
 if ($('caelestiaShell')) {
   $('caelestiaShell').addEventListener('change', e => {
     const v = !!e.target.checked;
     state.caelestiaShell = v;
+    syncCaelestiaShellUi();
     send({ t: 'caelestiaShell', v });
     renderThemes();
   });
@@ -2436,7 +2470,7 @@ function onHost(m) {
       state.caelestiaWinKey = m.caelestiaWinKey !== false;
       state.caelestiaWsHotkey = m.caelestiaWsHotkey || 'alt';
       if ($('caelestiaShellRow')) $('caelestiaShellRow').hidden = !state.caelestiaAvailable;
-      if ($('caelestiaShell')) $('caelestiaShell').checked = state.caelestiaShell;
+      syncCaelestiaShellUi();
       if ($('caelestiaScheme')) $('caelestiaScheme').value = state.caelestiaScheme;
       if ($('caelestiaWsHotkey')) $('caelestiaWsHotkey').value = state.caelestiaWsHotkey;
       if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
@@ -2529,7 +2563,7 @@ function onHost(m) {
     if (typeof m.hideTaskbar === 'boolean') state.caelestiaHideTaskbar = m.hideTaskbar;
     if (typeof m.winKey === 'boolean') state.caelestiaWinKey = m.winKey;
     if (typeof m.wsHotkey === 'string' && m.wsHotkey) state.caelestiaWsHotkey = m.wsHotkey;
-    if ($('caelestiaShell')) $('caelestiaShell').checked = state.caelestiaShell;
+    syncCaelestiaShellUi();
     if ($('caelestiaScheme')) $('caelestiaScheme').value = state.caelestiaScheme;
     if ($('caelestiaWsHotkey')) $('caelestiaWsHotkey').value = state.caelestiaWsHotkey;
     if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
@@ -2655,7 +2689,9 @@ function mockHost() {
   for (let c = 0; c < 4; c++) for (let row = 0; row < 9; row++) cell(c, row);
   for (const [c, row] of [[6, 0], [6, 1], [7, 3], [8, 3], [8, 4], [12, 1], [13, 1], [14, 1], [13, 2], [14, 2], [20, 0], [21, 0], [19, 5], [20, 5]]) cell(c, row);
   const bl = browserLang();
-  onHost({ t: 'init', theme: 'papercut', params: {}, screen: { w: W * k, h: H * k }, autostart: false, lang: 'auto', langEff: bl, langSys: bl, caelestiaAvailable: true, caelestiaShell: false, caelestiaScheme: 'caelestia', caelestiaHideTaskbar: false, caelestiaWinKey: true, caelestiaWsHotkey: 'alt' });
+  const ql = queryLang();
+  const eff = ql || bl;
+  onHost({ t: 'init', theme: 'papercut', params: {}, screen: { w: W * k, h: H * k }, autostart: false, lang: ql || 'auto', langEff: eff, langSys: bl, caelestiaAvailable: true, caelestiaShell: false, caelestiaScheme: 'caelestia', caelestiaHideTaskbar: false, caelestiaWinKey: true, caelestiaWsHotkey: 'alt' });
   onHost({ t: 'icons', vis: true, r });
   if (new URLSearchParams(location.search).has('updateDemo')) onHost({ t: 'updateState', version: '0.2.0', status: 'available', progress: -1 });
 }

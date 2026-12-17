@@ -134,6 +134,7 @@ class DesklandHost:
                 "theme": self.settings.theme,
                 "params": dict(self.settings.for_theme(self.settings.theme)),
             },
+            handoff_handler=self._on_lan_handoff,
         )
         self.playlist = PlaylistController(
             interval_minutes=self.settings.playlist_interval_min,
@@ -625,6 +626,28 @@ class DesklandHost:
         self._post_settings({"t": "themeChanged", "id": theme_id})
         self.playlist.mark_switched()
         return True
+
+    def _on_lan_handoff(self, theme_id: str, params: dict[str, Any]) -> bool:
+        """Tablet -> desktop handoff. Runs on the HTTP thread, so GTK work is queued."""
+        if self._quitting or not self.themes.allowed(theme_id):
+            return False
+        GLib.idle_add(self._apply_lan_handoff, theme_id, params)
+        return True
+
+    def _apply_lan_handoff(self, theme_id: str, params: dict[str, Any]) -> bool:
+        if self._quitting:
+            return False
+        self.settings.for_theme(theme_id).update(params)
+        if theme_id == self.settings.theme:
+            for wp in self._all_wallpapers():
+                wp.set_settings(dict(params))
+        else:
+            self._switch_theme_by_id(theme_id)
+        self.schedule_save()
+        self._send_init()
+        self._post_settings({"t": "lanSyncResult", "ok": True, "theme": theme_id})
+        self.log.write(f"LAN aktarımı uygulandı: {theme_id}")
+        return False
 
     def _tick_playlist(self) -> bool:
         if self._quitting:

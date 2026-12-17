@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import secrets
@@ -21,7 +22,7 @@ from deskland_linux.displays import (
     parse_xrandr_monitors,
 )
 from deskland_linux.importer import import_theme_file
-from deskland_linux.lan_sync import MAX_FAILED_ATTEMPTS, LanPairingServer
+from deskland_linux.lan_sync import MAX_FAILED_ATTEMPTS, MAX_HANDOFF_BYTES, LanPairingServer
 
 
 def _handshake_v3(base: str, secret: str) -> tuple[str, bytes]:
@@ -238,5 +239,82 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         assert srv.active is True
         other_code, other_nonce = srv._issue_challenge("10.0.0.99")
         assert other_code == 200 and other_nonce is not None
+    finally:
+        srv.stop()
+
+
+def test_lan_pairing_server_accepts_v3_signed_tablet_handoff(tmp_path: Path) -> None:
+    received: list[tuple[str, dict]] = []
+
+    def _handoff(theme_id: str, params: dict) -> bool:
+        if theme_id != "aurora":
+            return False
+        received.append((theme_id, params))
+        return True
+
+    srv = LanPairingServer(
+        custom_dir=tmp_path,
+        state_provider=lambda: {},
+        bind_host="127.0.0.1",
+        handoff_handler=_handoff,
+    )
+    info = srv.start()
+    base = f"http://127.0.0.1:{info['port']}"
+
+    def _body(theme: str) -> bytes:
+        payload = {
+            "activeTheme": theme,
+            "params": {"speed": 1.5, "label": "Ağrı Dağı", "audioFile": "/tablet/a.mp3", "bad": {"x": 1}},
+            "impulseState": {"note": "Süt al"},
+        }
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    try:
+        session_id, session_key = _handshake_v3(base, info["secret"])
+
+        def _post_signed(
+            body: bytes,
+            path: str = "/pair/handoff",
+            key_override: bytes | None = None,
+            req_nonce: str | None = None,
+        ) -> int:
+            req_path = path.split("?", 1)[0]
+            hdrs = _signed_headers(
+                "POST",
+                req_path,
+                session_id,
+                key_override or session_key,
+                body=body,
+                req_nonce=req_nonce,
+            )
+            hdrs["Content-Type"] = "application/json; charset=utf-8"
+            req = urllib.request.Request(f"{base}{path}", data=body, method="POST", headers=hdrs)
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    assert json.loads(resp.read()) == {"ok": True}
+                    return resp.status
+            except urllib.error.HTTPError as err:
+                return err.code
+
+        replay_nonce = secrets.token_hex(16)
+        assert _post_signed(_body("aurora"), req_nonce=replay_nonce) == 200
+        assert received == [("aurora", {"speed": 1.5, "label": "Ağrı Dağı"})]
+        assert _post_signed(_body("aurora"), req_nonce=replay_nonce) == 403
+        assert _post_signed(_body("custom-not-here")) == 404
+        assert _post_signed(b"not json") == 400
+        assert _post_signed(b"[1, 2]") == 400
+        assert _post_signed(b'{"params": {}}') == 400
+        assert _post_signed(_body("aurora"), path="/pair/handoff?x=1") == 400
+        assert _post_signed(_body("aurora"), path="/pair/other") == 404
+
+        conn = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=5)
+        conn.putrequest("POST", "/pair/handoff")
+        conn.putheader("Content-Length", str(MAX_HANDOFF_BYTES + 1))
+        conn.endheaders()
+        assert conn.getresponse().status == 413
+        conn.close()
+
+        assert _post_signed(_body("aurora"), key_override=b"0" * 32) == 403
+        assert len(received) == 1
     finally:
         srv.stop()

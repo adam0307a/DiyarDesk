@@ -35,7 +35,10 @@ MAX_PENDING_NONCES = 16
 MAX_ACTIVE_SESSIONS = 8
 MAX_SEEN_REQ_NONCES = 512
 MAX_AUTH_BODY_BYTES = 4096
+MAX_HANDOFF_BYTES = 262_144
 MAX_CLOCK_SKEW_SECONDS = 120
+# Values that only make sense on the device that sent them (local media paths).
+DEVICE_LOCAL_PARAMS = frozenset({"audioFile"})
 _HEX_RE = re.compile(r"^[0-9a-fA-F]{16,64}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
@@ -82,6 +85,26 @@ def build_theme_deskland_bytes(custom_dir: Path, theme_id: str) -> bytes:
     return buf.getvalue()
 
 
+def parse_handoff(raw: bytes) -> tuple[str, dict[str, Any]]:
+    """Validate a tablet -> desktop handoff body and return ``(theme_id, params)``."""
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise ValueError("Invalid JSON handoff payload") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid JSON handoff payload")
+    theme_id = payload.get("activeTheme")
+    if not isinstance(theme_id, str) or not theme_id.strip():
+        raise ValueError("Missing activeTheme")
+    raw_params = payload.get("params")
+    params = {
+        key: value
+        for key, value in (raw_params.items() if isinstance(raw_params, dict) else ())
+        if key not in DEVICE_LOCAL_PARAMS and isinstance(value, (str, int, float, bool))
+    }
+    return theme_id.strip(), params
+
+
 class LanPairingServer:
     """Short-lived, challenge-response + HMAC-SHA256 LAN transfer server."""
 
@@ -91,11 +114,13 @@ class LanPairingServer:
         state_provider: Callable[[], dict[str, Any]],
         ttl_seconds: int = PAIR_TTL_SECONDS,
         bind_host: str | None = None,
+        handoff_handler: Callable[[str, dict[str, Any]], bool] | None = None,
     ) -> None:
         self.custom_dir = custom_dir
         self.state_provider = state_provider
         self.ttl_seconds = max(30, int(ttl_seconds))
         self.bind_host = bind_host
+        self.handoff_handler = handoff_handler
         self._lock = threading.Lock()
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
@@ -267,6 +292,8 @@ class LanPairingServer:
         parent = self
 
         class _PairHandler(BaseHTTPRequestHandler):
+            timeout = 15
+
             def _send_bytes(
                 self,
                 data: bytes,
@@ -365,7 +392,7 @@ class LanPairingServer:
                     self.send_error(400, "Unexpected query string")
                     return
                 parsed = urlparse(self.path)
-                if parsed.path != "/pair/auth":
+                if parsed.path not in ("/pair/auth", "/pair/handoff"):
                     self.send_error(404)
                     return
                 try:
@@ -373,34 +400,59 @@ class LanPairingServer:
                 except ValueError:
                     self.send_error(400, "Invalid Content-Length")
                     return
-                if length <= 0 or length > MAX_AUTH_BODY_BYTES:
-                    self.send_error(413, "Invalid auth payload size")
+                max_len = MAX_AUTH_BODY_BYTES if parsed.path == "/pair/auth" else MAX_HANDOFF_BYTES
+                if length <= 0:
+                    self.send_error(400, "Invalid payload size")
+                    return
+                if length > max_len:
+                    self.send_error(413, "Payload too large")
                     return
                 raw = self.rfile.read(length)
+                if len(raw) != length:
+                    self.send_error(400, "Incomplete request body")
+                    return
+
+                if parsed.path == "/pair/auth":
+                    try:
+                        data = json.loads(raw.decode("utf-8"))
+                    except Exception:
+                        self.send_error(400, "Invalid JSON")
+                        return
+                    if not isinstance(data, dict):
+                        self.send_error(400, "Invalid JSON")
+                        return
+                    code, session_id, rem = parent._authenticate(
+                        data.get("nonce", ""),
+                        data.get("clientNonce", ""),
+                        data.get("proof", ""),
+                        remote_ip=self._remote_ip(),
+                    )
+                    if code == 410:
+                        self.send_error(410, "Pairing session expired")
+                        return
+                    if code == 403 or session_id is None:
+                        self.send_error(403, "Invalid pairing proof")
+                        return
+                    resp = json.dumps(
+                        {"ok": True, "v": 3, "sessionId": session_id, "expiresIn": rem}
+                    ).encode("utf-8")
+                    self._send_bytes(resp, "application/json; charset=utf-8")
+                    return
+
+                if not self._check_signed("POST", parsed.path, raw):
+                    return
+                if parent.handoff_handler is None:
+                    self.send_error(404)
+                    return
                 try:
-                    data = json.loads(raw.decode("utf-8"))
-                except Exception:
-                    self.send_error(400, "Invalid JSON")
+                    theme_id, params = parse_handoff(raw)
+                except ValueError as exc:
+                    self.send_error(400, str(exc))
                     return
-                if not isinstance(data, dict):
-                    self.send_error(400, "Invalid JSON")
+                if not parent.handoff_handler(theme_id, params):
+                    self.send_error(404, "Theme not available on this desktop")
                     return
-                code, session_id, rem = parent._authenticate(
-                    data.get("nonce", ""),
-                    data.get("clientNonce", ""),
-                    data.get("proof", ""),
-                    remote_ip=self._remote_ip(),
-                )
-                if code == 410:
-                    self.send_error(410, "Pairing session expired")
-                    return
-                if code == 403 or session_id is None:
-                    self.send_error(403, "Invalid pairing proof")
-                    return
-                resp = json.dumps(
-                    {"ok": True, "v": 3, "sessionId": session_id, "expiresIn": rem}
-                ).encode("utf-8")
-                self._send_bytes(resp, "application/json; charset=utf-8")
+                self._send_bytes(b'{"ok": true}', "application/json; charset=utf-8")
 
             def log_message(self, fmt: str, *args: Any) -> None:
                 return
