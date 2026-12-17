@@ -9,7 +9,7 @@
 [![Platforms](https://img.shields.io/badge/Platforms-Win%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Tablet-6e56cf.svg)](#quick-install--download)
 [![Privacy: Zero Telemetry](https://img.shields.io/badge/Telemetry-Zero%20%C2%B7%20100%25%20Offline-1f6feb.svg)](#features)
 
-**English** · [Türkçe](#türkçe) · [Download (v0.5.9)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Mode](#native-rust--opengl-33-mode-zero-webview2) · [39 Themes](#included-themes-39-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
+**English** · [Türkçe](#türkçe) · [Download (v0.5.9)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Mode](#native-rust--opengl-33-mode-zero-webview2) · [Benchmarks](docs/BENCHMARKS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Threat Model](docs/THREAT_MODEL.md) · [39 Themes](#included-themes-39-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
 
 ![DiyarDesk — Adaptive Wallpaper Showcase](docs/images/showcase-hero.webp)
 
@@ -32,7 +32,7 @@ Download prebuilt installers from **[GitHub Releases (v0.5.9)](https://github.co
 | --- | --- | --- | --- |
 | **Price & License** | **100% Free · GPL-3.0 Open Source** | Paid (Steam) | Free · GPL-3.0 Open Source |
 | **Rendering Engine** | **Native Rust + OpenGL 3.3 (`0 WebView2`)** + optional WebView2 | Proprietary + CEF web | WebView2 / Chromium + `mpv` |
-| **Typical RAM (built-in themes)** | **~605 MB in Rust GL (`0 WebView2`) vs `2,132 MB` in WebView2 mode (~1.5 GB saved)** | Moderate–High (varies by scene/web) | Higher on WebView2 scenes |
+| **Typical RAM (built-in themes)** | **~605 MB in Rust GL (`0 WebView2`) vs `2,132 MB` in WebView2 mode (~1.5 GB saved)** ([methodology](docs/BENCHMARKS.md)) | Moderate–High (varies by scene/web) | Higher on WebView2 scenes |
 | **Desktop Icon & Window Reaction** | **Yes — real-time Icon Islands & window physics** | No | No |
 | **Custom Theme Import** | **Yes** (`.zip`, `.deskland`, `.html`, `.glsl`/`.frag`, image, `mpv` video) | Yes (Editor / Workshop) | Yes |
 | **Virtual Desktops Memory Scaling** | **Constant `O(1)`** (single engine instance) | Varies | Varies |
@@ -141,10 +141,16 @@ All **39 built-in themes** are free, unlocked, localized in 8 languages, equippe
 - **Smart power & Eco Mode:** 15 FPS Eco Mode, automatic pause on maximized/fullscreen windows, games, meetings, lock screen, RDP, and Battery Saver (with optional *Disable auto-pause*).
 - **Offline atmosphere & automation:** **Solar Sync** (dawn/day/dusk/night cycle), **Seasonal Atmosphere** auto-mode, **Window-Aware** mode, **Universal Audio Beat** reactivity, **Local Playlist** rotation, and optional **mpv** hardware video backend.
 - **Custom theme importer:** drag & drop `.zip` / `.deskland` packs, standalone `.html`, `.glsl` / `.frag` shaders, images, or looping videos directly into Settings (`+ Import theme…`) with built-in format guide (`?`).
-- **Cloudless LAN Sync:** pair desktop and Android tablets over local Wi-Fi using a 4-digit PIN to sync active theme and parameters bidirectionally with zero cloud servers.
+- **Cloudless LAN Sync:** pair desktop and Android tablets over local Wi-Fi using a 6-digit PIN + HMAC-SHA256 challenge-response (v2) to sync active theme and parameters bidirectionally with zero cloud servers.
 - **Local CLI / IPC automation:** control DiyarDesk via `DiyarDesk.exe --ctl <status|setwp|setprop|rust-gl|lowmode|pause|play|toggle|random|solar|playlist|reload|exit>`.
 - **8 UI languages:** English (`en`), Türkçe (`tr`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`), Deutsch (`de`), Français (`fr`), 日本語 (`ja`), and 한국어 (`ko`).
 - **100% offline & private:** no accounts, telemetry, store APIs, or auto-updater endpoints; privacy-safe snapshot/video sharing replaces real desktop icons with sample placeholders.
+
+## Architecture, Security & Benchmarks
+
+- **[Threat Model (`docs/THREAT_MODEL.md`)](docs/THREAT_MODEL.md):** trust boundaries, per-theme origin isolation (`<id>.custom.local`), capability-gated host bridges, Named Pipe SID ACLs, and LAN Sync v2 HMAC-SHA256 authentication.
+- **[Benchmarks & Profiling (`docs/BENCHMARKS.md`)](docs/BENCHMARKS.md):** reproducible Windows measurement script ([`tools/benchmark-windows.ps1`](tools/benchmark-windows.ps1)), process-tree methodology, and 4K/multi-monitor memory notes.
+- **[Compatibility Matrix (`docs/COMPATIBILITY.md`)](docs/COMPATIBILITY.md):** OS/desktop support, OpenGL 3.3 / GLES 3.0 requirements, frame pacing profiles, and known platform notes.
 
 ## Linux Setup
 
@@ -268,7 +274,7 @@ If you enjoy DiyarDesk, starring the repository helps more people discover it �
 | --- | --- | --- | --- |
 | **Fiyat ve Lisans** | **%100 Ücretsiz · GPL-3.0 Açık Kaynak** | Ücretli (Steam) | Ücretsiz · GPL-3.0 Açık Kaynak |
 | **Çizim Motoru** | **Yerel Rust + OpenGL 3.3 (`0 WebView2`)** + isteğe bağlı WebView2 | Kapalı kaynak + CEF web | WebView2 / Chromium + `mpv` |
-| **Tipik RAM (yerleşik temalar)** | **Rust GL'de `~605 MB` (`0 WebView2`) — WebView2 modundaki `2.132 MB`'a (`647 + 1.485 MB`) göre ~1,5 GB tasarruf** | Orta–Yüksek (sahneye göre) | WebView2 sahnelerinde daha yüksek |
+| **Tipik RAM (yerleşik temalar)** | **Rust GL'de `~605 MB` (`0 WebView2`) — WebView2 modundaki `2.132 MB`'a (`647 + 1.485 MB`) göre ~1,5 GB tasarruf** ([metodoloji](docs/BENCHMARKS.md)) | Orta–Yüksek (sahneye göre) | WebView2 sahnelerinde daha yüksek |
 | **Canlı Masaüstü İkon ve Pencere Tepkisi** | **Evet — gerçek zamanlı İkon Adaları ve pencere fiziği** | Yok | Yok |
 | **Özel Tema İçe Aktarma** | **Evet** (`.zip`, `.deskland`, `.html`, `.glsl`/`.frag`, görsel, `mpv` video) | Evet (Düzenleyici / Atölye) | Evet |
 | **Sanal Masaüstlerinde Bellek Ölçeklemesi** | **Sabit `O(1)`** (tek motor örneği) | Değişken | Değişken |
@@ -292,9 +298,10 @@ Windows'ta DiyarDesk, **39 yerleşik temanın tamamını** yerel **Rust + OpenGL
   - **ASCII Shader Serisi (Rust GL):** **Şövalye Kedi (`ascii-cat-knight`)**, **Palyaço Balığı ve Anemon (`ascii-clownfish`)**, **Denizanası Kalbi (`ascii-jellyfish`)**, **Köpekbalığı Takibi (`ascii-shark`)**, **Yağmur Sonrası Nilüfer (`ascii-lotus`)**
   - **Widget'lar, Fizik ve Klasik Dünyalar:** **DiyarDesk Impulse (OpenGL & Widget'lar)** (Material You saat, dalgalı SMTC müzik oynatıcı, çevrimdışı `.ics` takvim, görevler, notlar), **AI Mascot Lab (OpenGL)**, **Studio Glass 3B**, **Kâğıt Bahçe (`papercut`)**, **Sessiz Kar (`quietsnow`)**, **İstanbul — Boğaz Gün Batımı**, **Güneş Sistemi (`solar-system`)**, **Liquid Glass**, **Thinking Orbs**, **Software World**, **VoxelCraft**, **Neumorph**, **Claymorph**, **Neobrutalism**, **Sahra**, **Kutup Gecesi**, **Aurora**, **Kış**, **Zen Takımadası**, **Çayır**, **Sahil**, **Orman Açıklığı**, **Gül Deresi**, **Yarık**, **Yıldırım**, **Cep Dünyası** ve **Böcek**.
 - **Çoklu monitör ve güç yönetimi:** Ana ekran / Bağımsız / Genişletilmiş / Aynala kipleri; **Eco Mod (15 FPS)**; tam ekran, oyun, toplantı, ekran kilidi ve pil tasarrufunda otomatik duraklatma (isteğe bağlı kapatılabilir).
-- **Çevrimdışı otomasyon:** **Güneş Döngüsü (Solar Sync)**, **Mevsimsel Atmosfer**, **Pencere Duyarlı** fizik, **Evrensel Ses Ritmi**, **Otomatik Tema Döngüsü (Playlist)**, **mpv** donanım hızlandırmalı video desteği, 4 haneli PIN ile bulutsuz çift yönlü **Yerel Wi-Fi (LAN) Eşleştirme** ve yerel **CLI/IPC** kontrolü (`DiyarDesk.exe --ctl ...`).
+- **Çevrimdışı otomasyon:** **Güneş Döngüsü (Solar Sync)**, **Mevsimsel Atmosfer**, **Pencere Duyarlı** fizik, **Evrensel Ses Ritmi**, **Otomatik Tema Döngüsü (Playlist)**, **mpv** donanım hızlandırmalı video desteği, 6 haneli PIN + HMAC-SHA256 challenge-response (v2) ile bulutsuz çift yönlü **Yerel Wi-Fi (LAN) Eşleştirme** ve yerel **CLI/IPC** kontrolü (`DiyarDesk.exe --ctl ...`).
 - **Özel tema içe aktarma:** `.zip` / `.deskland` paketleri, tek dosyalı `.html`, `.glsl` / `.frag` shader, görsel ve video duvar kağıtları.
 - **8 arayüz dili:** Türkçe, İngilizce, Basitleştirilmiş Çince, Geleneksel Çince, Almanca, Fransızca, Japonca ve Korece.
+- **Mimari, Güvenlik ve Ölçüm Belgeleri:** [Tehdit Modeli](docs/THREAT_MODEL.md) · [Benchmark Metodolojisi](docs/BENCHMARKS.md) · [Uyumluluk Matrisi](docs/COMPATIBILITY.md)
 
 ### İndirme ve Kaynaktan Kurulum
 

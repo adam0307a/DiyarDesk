@@ -1,0 +1,83 @@
+name: Performance / Benchmark Report
+description: Share reproducible RAM, CPU, GPU, or FPS measurements across hardware configurations
+title: "[Perf]: "
+labels: ["performance"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping expand DiyarDesk's hardware benchmark matrix (`docs/BENCHMARKS.md`)!
+        On Windows, you can collect exact numbers by running:
+        `powershell -ExecutionPolicy Bypass -File tools\benchmark-windows.ps1 -DurationSeconds 20`
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows 11 (24H2 or newer)
+        - Windows 11 (23H2 or older)
+        - Windows 10
+        - Linux — KDE Plasma 6
+        - Linux — GNOME
+        - Linux — wlroots Wayland (Hyprland / Sway)
+        - Linux — X11
+        - macOS
+        - Android Tablet
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine Mode
+      options:
+        - Native Rust + OpenGL 3.3 (0 WebView2)
+        - WebView2 (Windows)
+        - WebKitGTK / Plasma WebEngine (Linux)
+        - Android Native GLES 3.0 / WebView
+    validations:
+      required: true
+
+  - type: dropdown
+    id: power_mode
+    attributes:
+      label: Power / Frame Pacing Mode
+      options:
+        - Balanced (~30 FPS)
+        - Eco / Low Mode (~15 FPS)
+        - Auto-Paused
+    validations:
+      required: true
+
+  - type: input
+    id: theme
+    attributes:
+      label: DiyarDesk Version & Theme(s) Tested
+      placeholder: "e.g., v0.5.9 — papercut, solar-system, lull-focus"
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware & Monitor Setup
+      placeholder: |
+        CPU: e.g., AMD Ryzen 7 7840HS / Intel Core i5-12400
+        GPU & Driver: e.g., NVIDIA RTX 4050 Laptop (566.xx) / Intel Iris Xe
+        Displays: e.g., 2560x1440 @ 125% DPI + 1920x1080 @ 100% DPI
+    validations:
+      required: true
+
+  - type: textarea
+    id: metrics
+    attributes:
+      label: Benchmark Output / Observed Metrics
+      description: Paste output from `tools/benchmark-windows.ps1` (or Task Manager / system monitor readings).
+      placeholder: |
+        Host RAM: ... MB avg WS
+        WebView2: ... MB avg WS (... processes)
+        Total RAM: ... MB avg WS (peak ... MB)
+        CPU Avg: ...%
+    validations:
+      required: true
