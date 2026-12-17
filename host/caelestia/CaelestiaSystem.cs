@@ -34,6 +34,9 @@ sealed class WinAudioController : IDisposable
     interface IDeviceItem
     {
         [PreserveSig] int ActivateIface(ref Guid iid, uint ctx, IntPtr args, [MarshalAs(UnmanagedType.IUnknown)] out object obj);
+        [PreserveSig] int OpenPropStore(uint access, out IntPtr store);
+        [PreserveSig] int GetDevId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetDevState(out uint state);
     }
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -59,49 +62,142 @@ sealed class WinAudioController : IDisposable
         [PreserveSig] int S18(out float lo, out float hi, out float inc);
     }
 
+    const uint DEVICE_STATE_ACTIVE = 1;
     readonly WinAudioPeakMeter peakMeter = new WinAudioPeakMeter();
     IDeviceEnum devEnum;
     IDeviceItem spkDev, micDev;
     IEndpointVol spkVol, micVol;
+    string spkDevId, micDevId;
     DateTime nextSpkRetry = DateTime.MinValue;
     DateTime nextMicRetry = DateTime.MinValue;
+    DateTime lastSpkVerifyUtc = DateTime.MinValue;
+    DateTime lastMicVerifyUtc = DateTime.MinValue;
     bool disposed;
 
-    bool EnsureEndpoint(bool isMic)
+    bool EnsureEnumerator()
+    {
+        if (devEnum != null) return true;
+        Type t = Type.GetTypeFromCLSID(ClsidEnumerator, false);
+        if (t == null) return false;
+        devEnum = Activator.CreateInstance(t) as IDeviceEnum;
+        return devEnum != null;
+    }
+
+    bool TryGetDefaultDevice(int flow, out IDeviceItem dev, out string id)
+    {
+        dev = null;
+        id = null;
+        if (!EnsureEnumerator()) return false;
+        if (devEnum.GetDefaultEndpoint(flow, 0 /* eConsole */, out dev) != 0 || dev == null)
+        {
+            if (dev != null) { try { Marshal.ReleaseComObject(dev); } catch { } dev = null; }
+            if (devEnum.GetDefaultEndpoint(flow, 1 /* eMultimedia */, out dev) != 0 || dev == null)
+            {
+                if (dev != null) { try { Marshal.ReleaseComObject(dev); } catch { } dev = null; }
+                return false;
+            }
+        }
+        try
+        {
+            if (dev.GetDevId(out id) != 0) id = null;
+        }
+        catch { id = null; }
+        return true;
+    }
+
+    bool ActivateEndpoint(bool isMic, IDeviceItem dev, string devId)
+    {
+        if (dev == null) return false;
+        Guid iid = IidEndpointVol;
+        object iface;
+        if (dev.ActivateIface(ref iid, 0x17, IntPtr.Zero, out iface) != 0 || iface == null)
+        {
+            try { Marshal.ReleaseComObject(dev); } catch { }
+            return false;
+        }
+        var ev = iface as IEndpointVol;
+        if (ev == null)
+        {
+            try { Marshal.ReleaseComObject(iface); } catch { }
+            try { Marshal.ReleaseComObject(dev); } catch { }
+            return false;
+        }
+        ReleaseEndpoint(isMic);
+        if (isMic)
+        {
+            micDev = dev;
+            micVol = ev;
+            micDevId = devId;
+            lastMicVerifyUtc = DateTime.UtcNow;
+        }
+        else
+        {
+            spkDev = dev;
+            spkVol = ev;
+            spkDevId = devId;
+            lastSpkVerifyUtc = DateTime.UtcNow;
+        }
+        return true;
+    }
+
+    bool EnsureEndpoint(bool isMic, bool forceVerify)
     {
         if (disposed) return false;
-        if (isMic ? (micVol != null) : (spkVol != null)) return true;
         DateTime now = DateTime.UtcNow;
-        if (isMic ? (now < nextMicRetry) : (now < nextSpkRetry)) return false;
+        IEndpointVol cachedVol = isMic ? micVol : spkVol;
+        if (cachedVol != null)
+        {
+            DateTime lastVerify = isMic ? lastMicVerifyUtc : lastSpkVerifyUtc;
+            double verifyMs = forceVerify ? 200.0 : 1000.0;
+            if ((now - lastVerify).TotalMilliseconds < verifyMs)
+                return true;
+
+            if (isMic) lastMicVerifyUtc = now;
+            else lastSpkVerifyUtc = now;
+
+            try
+            {
+                IDeviceItem cachedDev = isMic ? micDev : spkDev;
+                string cachedId = isMic ? micDevId : spkDevId;
+                uint state = 0;
+                bool active = cachedDev != null && cachedDev.GetDevState(out state) == 0 && state == DEVICE_STATE_ACTIVE;
+
+                IDeviceItem curDev;
+                string curId;
+                if (TryGetDefaultDevice(isMic ? 1 : 0, out curDev, out curId))
+                {
+                    bool sameDevice = active
+                        && !string.IsNullOrEmpty(cachedId)
+                        && !string.IsNullOrEmpty(curId)
+                        && string.Equals(cachedId, curId, StringComparison.OrdinalIgnoreCase);
+                    if (sameDevice)
+                    {
+                        try { Marshal.ReleaseComObject(curDev); } catch { }
+                        return true;
+                    }
+                    return ActivateEndpoint(isMic, curDev, curId);
+                }
+
+                if (active) return true;
+                ReleaseEndpoint(isMic);
+            }
+            catch
+            {
+                ReleaseEndpoint(isMic);
+            }
+        }
+
+        if (!forceVerify && (isMic ? (now < nextMicRetry) : (now < nextSpkRetry)))
+            return false;
         if (isMic) nextMicRetry = now.AddSeconds(3.0);
         else nextSpkRetry = now.AddSeconds(2.0);
         try
         {
-            if (devEnum == null)
-            {
-                Type t = Type.GetTypeFromCLSID(ClsidEnumerator, false);
-                if (t == null) return false;
-                devEnum = Activator.CreateInstance(t) as IDeviceEnum;
-                if (devEnum == null) return false;
-            }
             IDeviceItem dev;
-            if (devEnum.GetDefaultEndpoint(isMic ? 1 : 0, 1, out dev) != 0 || dev == null) return false;
-            Guid iid = IidEndpointVol;
-            object iface;
-            if (dev.ActivateIface(ref iid, 0x17, IntPtr.Zero, out iface) != 0 || iface == null)
-            {
-                try { Marshal.ReleaseComObject(dev); } catch { }
+            string devId;
+            if (!TryGetDefaultDevice(isMic ? 1 : 0, out dev, out devId))
                 return false;
-            }
-            var ev = iface as IEndpointVol;
-            if (ev == null)
-            {
-                try { Marshal.ReleaseComObject(dev); } catch { }
-                return false;
-            }
-            if (isMic) { micDev = dev; micVol = ev; }
-            else { spkDev = dev; spkVol = ev; }
-            return true;
+            return ActivateEndpoint(isMic, dev, devId);
         }
         catch
         {
@@ -116,94 +212,202 @@ sealed class WinAudioController : IDisposable
         {
             if (micVol != null) { try { Marshal.ReleaseComObject(micVol); } catch { } micVol = null; }
             if (micDev != null) { try { Marshal.ReleaseComObject(micDev); } catch { } micDev = null; }
+            micDevId = null;
         }
         else
         {
             if (spkVol != null) { try { Marshal.ReleaseComObject(spkVol); } catch { } spkVol = null; }
             if (spkDev != null) { try { Marshal.ReleaseComObject(spkDev); } catch { } spkDev = null; }
+            spkDevId = null;
+        }
+    }
+
+    void ApplyVolumeToEndpoint(IEndpointVol ev, float clamped)
+    {
+        Guid g = Guid.Empty;
+        ev.SetScalar(clamped, ref g);
+        if (clamped > 0.005f)
+        {
+            bool wasMuted;
+            if (ev.GetMuteFlag(out wasMuted) == 0 && wasMuted)
+                ev.SetMuteFlag(false, ref g);
+        }
+    }
+
+    void ApplyToMultimediaSpeakerIfDifferent(float? vol, bool? muted)
+    {
+        if (disposed || !EnsureEnumerator()) return;
+        IDeviceItem mmDev = null;
+        object mmObj = null;
+        try
+        {
+            if (devEnum.GetDefaultEndpoint(0, 1 /* eMultimedia */, out mmDev) != 0 || mmDev == null)
+                return;
+            string mmId = null;
+            if (mmDev.GetDevId(out mmId) != 0 || string.IsNullOrEmpty(mmId))
+                return;
+            if (!string.IsNullOrEmpty(spkDevId) && string.Equals(mmId, spkDevId, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            Guid iid = IidEndpointVol;
+            if (mmDev.ActivateIface(ref iid, 0x17, IntPtr.Zero, out mmObj) != 0 || mmObj == null)
+                return;
+            var mmVol = mmObj as IEndpointVol;
+            if (mmVol == null) return;
+
+            if (vol.HasValue)
+                ApplyVolumeToEndpoint(mmVol, vol.Value);
+            if (muted.HasValue)
+            {
+                Guid g = Guid.Empty;
+                mmVol.SetMuteFlag(muted.Value, ref g);
+            }
+        }
+        catch { }
+        finally
+        {
+            if (mmObj != null) { try { Marshal.ReleaseComObject(mmObj); } catch { } }
+            if (mmDev != null) { try { Marshal.ReleaseComObject(mmDev); } catch { } }
         }
     }
 
     public bool GetSpeaker(out float vol, out bool muted)
     {
         vol = 0.5f; muted = false;
-        if (!EnsureEndpoint(false)) return false;
-        try
+        if (!EnsureEndpoint(false, false)) return false;
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            if (spkVol.GetScalar(out vol) == 0 && spkVol.GetMuteFlag(out muted) == 0)
+            try
             {
-                vol = Math.Max(0f, Math.Min(1f, vol));
-                return true;
+                if (spkVol != null && spkVol.GetScalar(out vol) == 0 && spkVol.GetMuteFlag(out muted) == 0)
+                {
+                    vol = Math.Max(0f, Math.Min(1f, vol));
+                    return true;
+                }
             }
+            catch { }
+            ReleaseEndpoint(false);
+            nextSpkRetry = DateTime.MinValue;
+            if (attempt == 0 && EnsureEndpoint(false, true)) continue;
+            break;
         }
-        catch { }
-        ReleaseEndpoint(false);
         return false;
     }
 
     public void SetSpeakerVolume(float vol)
     {
-        if (!EnsureEndpoint(false)) return;
-        try
+        float clamped = Math.Max(0f, Math.Min(1f, vol));
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            Guid g = Guid.Empty;
-            float clamped = Math.Max(0f, Math.Min(1f, vol));
-            spkVol.SetScalar(clamped, ref g);
-            if (clamped > 0.005f) spkVol.SetMuteFlag(false, ref g);
+            if (!EnsureEndpoint(false, true)) return;
+            try
+            {
+                Guid g = Guid.Empty;
+                int hr = spkVol.SetScalar(clamped, ref g);
+                if (hr == 0)
+                {
+                    if (clamped > 0.005f)
+                    {
+                        bool wasMuted;
+                        if (spkVol.GetMuteFlag(out wasMuted) == 0 && wasMuted)
+                            spkVol.SetMuteFlag(false, ref g);
+                    }
+                    ApplyToMultimediaSpeakerIfDifferent(clamped, null);
+                    return;
+                }
+            }
+            catch { }
+            ReleaseEndpoint(false);
+            nextSpkRetry = DateTime.MinValue;
         }
-        catch { ReleaseEndpoint(false); }
     }
 
     public void SetSpeakerMuted(bool muted)
     {
-        if (!EnsureEndpoint(false)) return;
-        try
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            Guid g = Guid.Empty;
-            spkVol.SetMuteFlag(muted, ref g);
+            if (!EnsureEndpoint(false, true)) return;
+            try
+            {
+                Guid g = Guid.Empty;
+                int hr = spkVol.SetMuteFlag(muted, ref g);
+                if (hr == 0)
+                {
+                    ApplyToMultimediaSpeakerIfDifferent(null, muted);
+                    return;
+                }
+            }
+            catch { }
+            ReleaseEndpoint(false);
+            nextSpkRetry = DateTime.MinValue;
         }
-        catch { ReleaseEndpoint(false); }
     }
 
     public bool GetMic(out float vol, out bool muted)
     {
         vol = 0.5f; muted = false;
-        if (!EnsureEndpoint(true)) return false;
-        try
+        if (!EnsureEndpoint(true, false)) return false;
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            if (micVol.GetScalar(out vol) == 0 && micVol.GetMuteFlag(out muted) == 0)
+            try
             {
-                vol = Math.Max(0f, Math.Min(1f, vol));
-                return true;
+                if (micVol != null && micVol.GetScalar(out vol) == 0 && micVol.GetMuteFlag(out muted) == 0)
+                {
+                    vol = Math.Max(0f, Math.Min(1f, vol));
+                    return true;
+                }
             }
+            catch { }
+            ReleaseEndpoint(true);
+            nextMicRetry = DateTime.MinValue;
+            if (attempt == 0 && EnsureEndpoint(true, true)) continue;
+            break;
         }
-        catch { }
-        ReleaseEndpoint(true);
         return false;
     }
 
     public void SetMicVolume(float vol)
     {
-        if (!EnsureEndpoint(true)) return;
-        try
+        float clamped = Math.Max(0f, Math.Min(1f, vol));
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            Guid g = Guid.Empty;
-            float clamped = Math.Max(0f, Math.Min(1f, vol));
-            micVol.SetScalar(clamped, ref g);
-            if (clamped > 0.005f) micVol.SetMuteFlag(false, ref g);
+            if (!EnsureEndpoint(true, true)) return;
+            try
+            {
+                Guid g = Guid.Empty;
+                int hr = micVol.SetScalar(clamped, ref g);
+                if (hr == 0)
+                {
+                    if (clamped > 0.005f)
+                    {
+                        bool wasMuted;
+                        if (micVol.GetMuteFlag(out wasMuted) == 0 && wasMuted)
+                            micVol.SetMuteFlag(false, ref g);
+                    }
+                    return;
+                }
+            }
+            catch { }
+            ReleaseEndpoint(true);
+            nextMicRetry = DateTime.MinValue;
         }
-        catch { ReleaseEndpoint(true); }
     }
 
     public void SetMicMuted(bool muted)
     {
-        if (!EnsureEndpoint(true)) return;
-        try
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            Guid g = Guid.Empty;
-            micVol.SetMuteFlag(muted, ref g);
+            if (!EnsureEndpoint(true, true)) return;
+            try
+            {
+                Guid g = Guid.Empty;
+                int hr = micVol.SetMuteFlag(muted, ref g);
+                if (hr == 0) return;
+            }
+            catch { }
+            ReleaseEndpoint(true);
+            nextMicRetry = DateTime.MinValue;
         }
-        catch { ReleaseEndpoint(true); }
     }
 
     public float SampleAudioPeak()

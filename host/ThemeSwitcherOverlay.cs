@@ -188,6 +188,8 @@ sealed class ThemeSwitcherOverlay : Form
     const byte AC_SRC_ALPHA = 0x01;
     const uint ULW_ALPHA = 0x00000002;
     const int SW_SHOWNOACTIVATE = 4;
+    const int VK_CONTROL = 0x11;
+    const int VK_MENU = 0x12;
     static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -210,6 +212,9 @@ sealed class ThemeSwitcherOverlay : Form
         IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, uint dwFlags);
 
     [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
     static extern IntPtr GetDC(IntPtr hWnd);
 
     [DllImport("user32.dll")]
@@ -227,6 +232,12 @@ sealed class ThemeSwitcherOverlay : Form
     [DllImport("gdi32.dll")]
     static extern bool DeleteObject(IntPtr hObject);
 
+    static bool IsCtrlAltHeld()
+    {
+        return (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0
+            && (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    }
+
     sealed class HitRegion
     {
         public RectangleF Rect;
@@ -239,6 +250,7 @@ sealed class ThemeSwitcherOverlay : Form
     readonly string pageDir;
     readonly System.Windows.Forms.Timer animTimer;
     readonly System.Windows.Forms.Timer osdTimer;
+    readonly System.Windows.Forms.Timer holdPollTimer;
     readonly List<SwitcherThemeItem> allItems = new List<SwitcherThemeItem>();
     readonly List<SwitcherThemeItem> filteredItems = new List<SwitcherThemeItem>();
     readonly List<HitRegion> hitRegions = new List<HitRegion>();
@@ -250,6 +262,7 @@ sealed class ThemeSwitcherOverlay : Form
     RectangleF dockRect;
 
     bool interactiveMode;
+    bool holdCtrlAltMode;
     bool closingAnim;
     float openAnim;
     DateTime openedUtc = DateTime.MinValue;
@@ -288,8 +301,26 @@ sealed class ThemeSwitcherOverlay : Form
         osdTimer.Tick += delegate
         {
             osdTimer.Stop();
-            if (!interactiveMode && Visible)
+            if (!interactiveMode && !holdCtrlAltMode && Visible)
                 BeginClose();
+        };
+
+        holdPollTimer = new System.Windows.Forms.Timer();
+        holdPollTimer.Interval = 30;
+        holdPollTimer.Tick += delegate
+        {
+            if (!Visible || closingAnim || interactiveMode || !holdCtrlAltMode)
+            {
+                holdPollTimer.Stop();
+                holdCtrlAltMode = false;
+                return;
+            }
+            if (!IsCtrlAltHeld())
+            {
+                holdPollTimer.Stop();
+                holdCtrlAltMode = false;
+                BeginClose();
+            }
         };
 
         EnsureFonts(1f);
@@ -347,8 +378,10 @@ sealed class ThemeSwitcherOverlay : Form
     {
         bool wasVisible = Visible && !closingAnim;
         interactiveMode = true;
+        holdCtrlAltMode = false;
         closingAnim = false;
         osdTimer.Stop();
+        holdPollTimer.Stop();
 
         ReloadDeck(true);
         ConfigureGeometryForCursorScreen();
@@ -398,13 +431,25 @@ sealed class ThemeSwitcherOverlay : Form
         if (keepInteractive)
         {
             osdTimer.Stop();
+            holdPollTimer.Stop();
+            holdCtrlAltMode = false;
             RenderAndPresent();
             StartAnimLoop();
             return;
         }
 
         osdTimer.Stop();
-        osdTimer.Start();
+        holdPollTimer.Stop();
+        if (IsCtrlAltHeld())
+        {
+            holdCtrlAltMode = true;
+            holdPollTimer.Start();
+        }
+        else
+        {
+            holdCtrlAltMode = false;
+            osdTimer.Start();
+        }
         ShowNoActivate();
         StartAnimLoop();
     }
@@ -423,7 +468,9 @@ sealed class ThemeSwitcherOverlay : Form
     {
         if (!Visible || closingAnim) return;
         closingAnim = true;
+        holdCtrlAltMode = false;
         osdTimer.Stop();
+        holdPollTimer.Stop();
         StartAnimLoop();
     }
 
@@ -1311,7 +1358,9 @@ sealed class ThemeSwitcherOverlay : Form
         if (!interactiveMode)
         {
             interactiveMode = true;
+            holdCtrlAltMode = false;
             osdTimer.Stop();
+            holdPollTimer.Stop();
             openedUtc = DateTime.UtcNow;
             ShowAndFocus();
         }
@@ -1499,6 +1548,8 @@ sealed class ThemeSwitcherOverlay : Form
             animTimer.Dispose();
             osdTimer.Stop();
             osdTimer.Dispose();
+            holdPollTimer.Stop();
+            holdPollTimer.Dispose();
             if (surfaceBmp != null) { surfaceBmp.Dispose(); surfaceBmp = null; }
             foreach (var kv in thumbCache)
                 if (kv.Value != null) kv.Value.Dispose();

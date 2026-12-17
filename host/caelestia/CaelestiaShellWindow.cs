@@ -749,6 +749,8 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             prevMicVol = mv; prevMicMute = mm;
         }
         if (activeDrawer == "osd") osd.RefreshValues();
+        if (activeDrawer == "popout" && barPopout.CurrentMode == "audio")
+            barPopout.Refresh(perf);
         if (activeDrawer == "dashboard")
             dashboard.UpdateVisualizer(audio.SampleAudioPeak(), mediaSnap.Playing);
     }

@@ -1920,13 +1920,15 @@ sealed class CaelestiaBarPopout : Border
         audioView.Children.Add(CaelestiaUiHelpers.MakeText("Audio Mixer", 14, Brushes.White, FontWeights.Bold));
         audioView.Children.Add(MakeSliderRow("Output Volume", out lblSpkPct, out spkSliderTrack, out spkSliderFill,
             delegate(float v) { audio.SetSpeakerVolume(v); Refresh(null); },
-            delegate { float cv = 0.5f; bool cm = false; audio.GetSpeaker(out cv, out cm); return cv; }));
+            delegate { float cv = 0.5f; bool cm = false; audio.GetSpeaker(out cv, out cm); return cv; },
+            delegate { Refresh(null); }));
         audioView.Children.Add(MakeSliderRow("Microphone", out lblMicPct, out micSliderTrack, out micSliderFill,
             delegate(float v) { audio.SetMicVolume(v); Refresh(null); },
-            delegate { float cv = 0.5f; bool cm = false; audio.GetMic(out cv, out cm); return cv; }));
+            delegate { float cv = 0.5f; bool cm = false; audio.GetMic(out cv, out cm); return cv; },
+            delegate { Refresh(null); }));
     }
 
-    UIElement MakeSliderRow(string title, out TextBlock pctLbl, out Border track, out Border fill, Action<float> onVal, Func<float> getCurrent)
+    UIElement MakeSliderRow(string title, out TextBlock pctLbl, out Border track, out Border fill, Action<float> onVal, Func<float> getCurrent, Action onRelease)
     {
         var box = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         var head = new Grid { Margin = new Thickness(0, 0, 0, 6) };
@@ -1955,7 +1957,7 @@ sealed class CaelestiaBarPopout : Border
         tr.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; tr.CaptureMouse(); applyPt(e); };
         tr.MouseMove += delegate(object s, MouseEventArgs e) { if (tr.IsMouseCaptured) { e.Handled = true; applyPt(e); } };
         tr.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (tr.IsMouseCaptured) tr.ReleaseMouseCapture(); };
-        tr.LostMouseCapture += delegate { };
+        tr.LostMouseCapture += delegate { if (onRelease != null) onRelease(); };
         tr.MouseWheel += delegate(object s, MouseWheelEventArgs e)
         {
             e.Handled = true;

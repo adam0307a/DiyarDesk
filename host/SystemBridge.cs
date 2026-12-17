@@ -180,6 +180,12 @@ sealed class WinAudioPeakMeter : IDisposable
     {
         [PreserveSig]
         int Activate(ref Guid iid, uint dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+        [PreserveSig]
+        int OpenPropertyStore(uint access, out IntPtr store);
+        [PreserveSig]
+        int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig]
+        int GetState(out uint state);
     }
 
     [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -192,12 +198,38 @@ sealed class WinAudioPeakMeter : IDisposable
     IMMDeviceEnumerator enumerator;
     IMMDevice device;
     IAudioMeterInformation meter;
+    string deviceId;
     DateTime nextRetryUtc = DateTime.MinValue;
+    DateTime lastVerifyUtc = DateTime.MinValue;
 
     bool EnsureMeter()
     {
-        if (meter != null) return true;
         DateTime now = DateTime.UtcNow;
+        if (meter != null)
+        {
+            if ((now - lastVerifyUtc).TotalSeconds < 2.0) return true;
+            lastVerifyUtc = now;
+            try
+            {
+                uint state = 0;
+                bool active = device != null && device.GetState(out state) == 0 && state == 1;
+                IMMDevice curDev = null;
+                if (enumerator != null && (enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 0 /* eConsole */, out curDev) == 0 || enumerator.GetDefaultAudioEndpoint(0, 1 /* eMultimedia */, out curDev) == 0) && curDev != null)
+                {
+                    string curId = null;
+                    if (curDev.GetId(out curId) != 0) curId = null;
+                    bool same = active && !string.IsNullOrEmpty(deviceId) && !string.IsNullOrEmpty(curId) && string.Equals(deviceId, curId, StringComparison.OrdinalIgnoreCase);
+                    try { Marshal.ReleaseComObject(curDev); } catch { }
+                    if (same) return true;
+                }
+                else if (active)
+                {
+                    return true;
+                }
+            }
+            catch { }
+            ReleaseCom();
+        }
         if (now < nextRetryUtc) return false;
         nextRetryUtc = now.AddSeconds(2.0);
         try
@@ -207,15 +239,28 @@ sealed class WinAudioPeakMeter : IDisposable
             enumerator = Activator.CreateInstance(t) as IMMDeviceEnumerator;
             if (enumerator == null) return false;
             IMMDevice dev;
-            if (enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out dev) != 0 || dev == null)
-                return false;
+            if (enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 0 /* eConsole */, out dev) != 0 || dev == null)
+            {
+                if (enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out dev) != 0 || dev == null)
+                    return false;
+            }
             device = dev;
+            try { if (device.GetId(out deviceId) != 0) deviceId = null; } catch { deviceId = null; }
             Guid iid = IID_IAudioMeterInformation;
             object iface;
             if (device.Activate(ref iid, 0x17 /* CLSCTX_ALL */, IntPtr.Zero, out iface) != 0 || iface == null)
+            {
+                ReleaseCom();
                 return false;
+            }
             meter = iface as IAudioMeterInformation;
-            return meter != null;
+            if (meter == null)
+            {
+                ReleaseCom();
+                return false;
+            }
+            lastVerifyUtc = now;
+            return true;
         }
         catch
         {
@@ -229,6 +274,7 @@ sealed class WinAudioPeakMeter : IDisposable
         if (meter != null) { try { Marshal.ReleaseComObject(meter); } catch { } meter = null; }
         if (device != null) { try { Marshal.ReleaseComObject(device); } catch { } device = null; }
         if (enumerator != null) { try { Marshal.ReleaseComObject(enumerator); } catch { } enumerator = null; }
+        deviceId = null;
     }
 
     public float SamplePeak()
