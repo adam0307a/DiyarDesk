@@ -64,6 +64,8 @@ sealed class IpcControlServer
 {
     public const int MaxRequestBytes = 64 * 1024;
     public const int MaxResponseBytes = 256 * 1024;
+    const int MaxConcurrentClients = 4;
+    const int ClientTimeoutMs = 5000;
 
     public static string PipeName
     {
@@ -117,7 +119,48 @@ sealed class IpcControlServer
         }
     }
 
+    public static string ReadBoundedLineWithTimeout(Stream stream, int maxBytes, int timeoutMs, out bool tooLarge, out bool timedOut)
+    {
+        tooLarge = false;
+        timedOut = false;
+        long deadlineMs = (DateTime.UtcNow.Ticks / 10000L) + timeoutMs;
+        byte[] one = new byte[1];
+        using (var ms = new MemoryStream())
+        {
+            while (true)
+            {
+                int rem = (int)(deadlineMs - (DateTime.UtcNow.Ticks / 10000L));
+                if (rem <= 0)
+                {
+                    timedOut = true;
+                    return null;
+                }
+                IAsyncResult ar = stream.BeginRead(one, 0, 1, null, null);
+                if (!ar.CompletedSynchronously && !ar.AsyncWaitHandle.WaitOne(rem))
+                {
+                    timedOut = true;
+                    return null;
+                }
+                int n = stream.EndRead(ar);
+                if (n <= 0) break;
+                int b = one[0];
+                if (b == '\n') break;
+                if (ms.Length >= maxBytes)
+                {
+                    tooLarge = true;
+                    return null;
+                }
+                ms.WriteByte((byte)b);
+            }
+            byte[] buf = ms.ToArray();
+            int len = buf.Length;
+            if (len > 0 && buf[len - 1] == (byte)'\r') len--;
+            return new UTF8Encoding(false).GetString(buf, 0, len);
+        }
+    }
+
     readonly Func<Dictionary<string, object>, Dictionary<string, object>> handler;
+    readonly SemaphoreSlim clientSlots = new SemaphoreSlim(MaxConcurrentClients, MaxConcurrentClients);
     volatile bool running;
     Thread worker;
 
@@ -153,17 +196,37 @@ sealed class IpcControlServer
     void AcceptLoop()
     {
         PipeSecurity pipeSecurity = CreateCurrentUserPipeSecurity();
+        if (pipeSecurity == null)
+        {
+            Log.Write("[IPC] Refusing to start Named Pipe server without current-user SID ACL (fail-closed).");
+            running = false;
+            return;
+        }
         while (running)
         {
+            if (!clientSlots.Wait(250)) continue;
             NamedPipeServerStream server = null;
+            bool handedOff = false;
             try
             {
-                server = pipeSecurity != null
-                    ? new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, pipeSecurity)
-                    : new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.None);
+                server = new NamedPipeServerStream(
+                    PipeName,
+                    PipeDirection.InOut,
+                    MaxConcurrentClients,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous,
+                    4096,
+                    4096,
+                    pipeSecurity);
                 server.WaitForConnection();
                 if (!running) break;
-                ServeClient(server);
+                NamedPipeServerStream clientPipe = server;
+                server = null;
+                handedOff = ThreadPool.QueueUserWorkItem(delegate { HandleClient(clientPipe); });
+                if (!handedOff)
+                {
+                    try { clientPipe.Dispose(); } catch { }
+                }
             }
             catch (Exception ex)
             {
@@ -177,7 +240,24 @@ sealed class IpcControlServer
                 {
                     try { server.Dispose(); } catch { }
                 }
+                if (!handedOff)
+                {
+                    try { clientSlots.Release(); } catch { }
+                }
             }
+        }
+    }
+
+    void HandleClient(NamedPipeServerStream pipe)
+    {
+        try
+        {
+            ServeClient(pipe);
+        }
+        finally
+        {
+            try { pipe.Dispose(); } catch { }
+            try { clientSlots.Release(); } catch { }
         }
     }
 
@@ -185,8 +265,13 @@ sealed class IpcControlServer
     {
         try
         {
-            bool tooLarge;
-            string line = ReadBoundedLine(pipe, MaxRequestBytes, out tooLarge);
+            bool tooLarge, timedOut;
+            string line = ReadBoundedLineWithTimeout(pipe, MaxRequestBytes, ClientTimeoutMs, out tooLarge, out timedOut);
+            if (timedOut)
+            {
+                Log.Write("[IPC] Client read timed out after " + ClientTimeoutMs + " ms");
+                return;
+            }
             Dictionary<string, object> resp;
             if (tooLarge)
             {

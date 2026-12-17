@@ -21,7 +21,7 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
                                      ▼
                            OS Host (Windows / Linux / Android)
                            ├── Named Pipe IPC (Current-User SID ACL, 64 KB cap)
-                           └── LAN Sync v2 (Active LAN bind, 6-digit PIN + HMAC-SHA256)
+                           └── LAN Sync v3 (Active LAN bind, 128-bit secret + HMAC-SHA256)
 ```
 
 ---
@@ -31,7 +31,7 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
 | Trust Level | Principals & Assets | Allowed Capabilities |
 | --- | --- | --- |
 | **Trusted** | DiyarDesk host binary, `diyardesk_gl.dll`, current OS user, built-in themes (`app.local` / compiled Rust GL themes) | Full wallpaper rendering, settings persistence, media/icon/window bridges (scoped per theme, e.g., `moveIcons` limited to `solar-system` on primary/span screens) |
-| **Semi-Trusted** | User-imported community themes (`.zip`, `.deskland`, `.html`, `.glsl`, media), LAN-paired Android companion devices on RFC1918 Wi-Fi | Sandboxed rendering in dedicated origin; LAN Sync v2 authenticated theme/settings handoff after 6-digit PIN challenge-response |
+| **Semi-Trusted** | User-imported community themes (`.zip`, `.deskland`, `.html`, `.glsl`, media), LAN-paired Android companion devices on RFC1918 Wi-Fi | Sandboxed rendering in dedicated origin; LAN Sync v3 authenticated theme/settings handoff after 128-bit secret challenge-response |
 | **Untrusted** | Unverified theme archives from the web, other local OS user accounts / lower-privilege processes, unauthenticated or hostile LAN peers | Blocked at archive validation, WebView origin/CSP boundary, Named Pipe SID ACL, and LAN Sync v2 HMAC verification |
 
 ---
@@ -55,15 +55,15 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
 ### Surface C — Local Named Pipe IPC (`DiyarDesk_IPC`)
 - **Risk:** Another local user account or sandboxed process sends oversized payloads or unauthorized `--ctl` commands to `DiyarDesk.exe`.
 - **Controls (`host/IpcControl.cs`):**
-  - Explicit `PipeSecurity` ACL granting `PipeAccessRights.FullControl` solely to the current Windows user SID (`WindowsIdentity.GetCurrent().User`).
-  - `ReadBoundedLine` caps incoming requests at **64 KB** (`MaxRequestBytes`) and client responses at **256 KB** (`MaxResponseBytes`).
+  - Explicit **fail-closed** `PipeSecurity` ACL granting `PipeAccessRights.FullControl` solely to the current Windows user SID (`WindowsIdentity.GetCurrent().User`); if the SID/ACL cannot be constructed, the IPC server refuses to start.
+  - Bounded overlapped read with a **5-second per-client timeout** and **4 concurrent client slots** prevents slow-client local DoS, while capping incoming requests at **64 KB** (`MaxRequestBytes`) and client responses at **256 KB** (`MaxResponseBytes`).
 
-### Surface D — Cloud-Free LAN Sync (Protocol v2)
-- **Risk:** Unauthorized LAN peers brute-forcing pairing PINs, sniffing plaintext PINs in URLs/headers, replaying captured requests, or exploiting malformed HTTP framing.
+### Surface D — Cloud-Free LAN Sync (Protocol v3)
+- **Risk:** Unauthorized LAN peers brute-forcing pairing secrets offline/online, sniffing credentials in URLs/headers, replaying captured requests, or exploiting malformed HTTP framing.
 - **Controls (`host/LanSync.cs`, `linux/deskland_linux/lan_sync.py`, `android/.../LanSyncClient.kt`):**
   - **Opt-in & Short-Lived:** Disabled by default; `10 min` (`600s`) TTL; automatic `410 Gone` lockout after **5** failed authentication or signature attempts.
   - **Scoped Interface Bind:** Binds to the detected active LAN IP (`DetectLanIp()`) with loopback fallback rather than `0.0.0.0` / `IPAddress.Any`.
-  - **Challenge-Response + HMAC-SHA256 (v2):** 6-digit random PIN is never transmitted on the wire. Clients request a single-use 32-hex server nonce (`GET /pair/challenge`, 60s TTL), submit `HMAC-SHA256("diyardesk-lan-v2:" + pin, nonce + ":" + clientNonce)` to `POST /pair/auth`, and both peers locally derive a 32-byte `sessionKey`.
+  - **High-Entropy Challenge-Response + HMAC-SHA256 (v3):** Uses a **128-bit random pairing secret** (32 hex chars, eliminating offline brute-force of captured handshakes; weak 4/6-digit PINs are rejected) and never transmits the secret on the wire. Clients request a single-use 32-hex server nonce (`GET /pair/challenge`, 60s TTL), submit `HMAC-SHA256("diyardesk-lan-v3:" + secret, nonce + ":" + clientNonce)` to `POST /pair/auth`, and both peers locally derive a 32-byte `sessionKey`.
   - **Per-Request Signature & Replay Protection:** `/pair/info`, `/pair/theme/<id>.deskland`, and `/pair/handoff` require `X-Diyar-Session`, `X-Diyar-Ts` (±120s clock skew window), unique `X-Diyar-ReqNonce`, and `X-Diyar-Sig = HMAC-SHA256(sessionKey, METHOD\nPATH\nTS\nREQ_NONCE\nSHA256(BODY))`. Legacy `?pin=` and `X-Diyar-Pin` headers are rejected with `403`.
   - **Bounded HTTP Parser (`host/LanSync.cs`):** Byte-level `BufferedStream` reader enforces `4 KB` max line length, max `32` headers / `16 KB` total headers, rejects `Transfer-Encoding`, and enforces `4 KB` (`/pair/auth`) and `256 KB` (`/pair/handoff`) body limits.
   - **Android Client Guardrails (`LanSyncClient.kt`):** Restricts connections strictly to RFC1918 private IPv4 ranges (`10/8`, `172.16/12`, `192.168/16`, `127.0.0.1`).
@@ -77,5 +77,5 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
 ## 4. Residual Risks & Non-Goals
 
 1. **Trusted Custom HTML/JS:** While host bridges, external networking, and cross-theme origins are blocked, imported HTML/JS themes still execute JavaScript inside Chromium WebView2's renderer process. Users should only import third-party themes from trusted authors.
-2. **LAN Transport Confidentiality:** LAN Sync v2 provides PIN protection, mutual proof of PIN possession, request integrity, and replay protection over private Wi-Fi, but uses cleartext HTTP (not TLS) on the local RFC1918 LAN. Do not enable LAN pairing on untrusted public Wi-Fi networks.
+2. **LAN Transport Confidentiality:** LAN Sync v3 provides 128-bit pairing secret protection (resistant to offline brute-force), request integrity, and replay protection over private Wi-Fi, but uses cleartext HTTP (not TLS) on the local RFC1918 LAN. Do not enable LAN pairing on untrusted public Wi-Fi networks.
 3. **Unsigned Windows Binaries:** Public CI Windows installers/binaries do not currently carry a paid Authenticode certificate; always verify the published `.sha256` checksums.

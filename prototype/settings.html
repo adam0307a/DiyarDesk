@@ -930,8 +930,8 @@
     </div>
     <div id="lanAndroidPane" class="help-article" hidden>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-        <input id="lanAddrInput" type="text" placeholder="diyardesk://pair?host=192.168.1.10&port=...&pin=... or 192.168.1.10:54321" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">
-        <input id="lanPinInput" type="text" maxlength="8" placeholder="6-digit PIN (if not in URI)" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">
+        <input id="lanAddrInput" type="text" placeholder="diyardesk://pair?host=192.168.1.10&port=...&secret=... or 192.168.1.10:54321" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">
+        <input id="lanPinInput" type="text" maxlength="40" placeholder="128-bit pairing secret (if not in URI)" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">
       </div>
       <div class="actions" style="justify-content:flex-start;margin-top:10px">
         <button class="ghost-btn primary" id="lanSyncBtn" data-i18n="lanSyncNow">Sync from desktop</button>
@@ -2555,7 +2555,7 @@ function onHost(m) {
           $('lanQrBox').hidden = false;
         } catch (_) { $('lanQrBox').hidden = true; }
       }
-      $('lanPairInfo').textContent = `PIN: ${m.pin}  |  ${m.host}:${m.port}\n${m.uri}`;
+      $('lanPairInfo').textContent = `Secret: ${m.secret || m.pin}  |  ${m.host}:${m.port}\n${m.uri}`;
       $('lanStartBtn').hidden = true;
       $('lanStopBtn').hidden = false;
       $('lanStatusMsg').textContent = t('lanPairActive', { sec: Math.round((m.expiresIn || 600) / 60) });

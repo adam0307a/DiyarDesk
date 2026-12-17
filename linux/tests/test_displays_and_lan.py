@@ -16,13 +16,14 @@ from deskland_linux.importer import import_theme_file
 from deskland_linux.lan_sync import MAX_FAILED_ATTEMPTS, LanPairingServer
 
 
-def _handshake_v2(base: str, pin: str) -> tuple[str, bytes]:
+def _handshake_v3(base: str, secret: str) -> tuple[str, bytes]:
     with urllib.request.urlopen(f"{base}/pair/challenge") as resp:
         chal = json.loads(resp.read().decode("utf-8"))
+    assert chal["v"] == 3
     nonce = chal["nonce"]
     client_nonce = secrets.token_hex(16)
-    pin_key = f"diyardesk-lan-v2:{pin}".encode("utf-8")
-    proof = hmac.new(pin_key, f"{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256).hexdigest()
+    secret_key = f"diyardesk-lan-v3:{secret}".encode("utf-8")
+    proof = hmac.new(secret_key, f"{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256).hexdigest()
     auth_body = json.dumps({"nonce": nonce, "clientNonce": client_nonce, "proof": proof}).encode("utf-8")
     req = urllib.request.Request(
         f"{base}/pair/auth",
@@ -32,7 +33,8 @@ def _handshake_v2(base: str, pin: str) -> tuple[str, bytes]:
     )
     with urllib.request.urlopen(req) as resp:
         auth_resp = json.loads(resp.read().decode("utf-8"))
-    session_key = hmac.new(pin_key, f"session:{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256).digest()
+    assert auth_resp["v"] == 3
+    session_key = hmac.new(secret_key, f"session:{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256).digest()
     return auth_resp["sessionId"], session_key
 
 
@@ -84,14 +86,15 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
     info = srv.start()
     try:
         assert info["active"] is True
-        assert info["protocol"] == 2
-        assert len(info["pin"]) == 6 and info["pin"].isdigit()
+        assert info["protocol"] == 3
+        assert len(info["secret"]) == 32 and int(info["secret"], 16) >= 0
+        assert f"&secret={info['secret']}" in info["uri"]
         base = f"http://127.0.0.1:{info['port']}"
 
         # 0. Legacy ?pin= / X-Diyar-Pin is rejected
         for legacy_req in (
-            urllib.request.Request(f"{base}/pair/info?pin={info['pin']}"),
-            urllib.request.Request(f"{base}/pair/info", headers={"X-Diyar-Pin": info["pin"]}),
+            urllib.request.Request(f"{base}/pair/info?pin={info['secret']}"),
+            urllib.request.Request(f"{base}/pair/info", headers={"X-Diyar-Pin": info["secret"]}),
         ):
             try:
                 urllib.request.urlopen(legacy_req)
@@ -100,8 +103,8 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
             else:
                 raise AssertionError("Expected 403 for legacy plaintext PIN auth")
 
-        # 1. Challenge-response v2 handshake + signed /pair/info
-        session_id, session_key = _handshake_v2(base, info["pin"])
+        # 1. Challenge-response v3 handshake + signed /pair/info
+        session_id, session_key = _handshake_v3(base, info["secret"])
         replay_nonce = secrets.token_hex(16)
         req = urllib.request.Request(
             f"{base}/pair/info",
@@ -136,12 +139,11 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         with zipfile.ZipFile(io.BytesIO(raw_zip), "r") as zf:
             assert "index.html" in zf.namelist()
 
-        # 3. Wrong proofs trigger 403 and eventually lockout (410)
-        # (Note: 3 failed attempts already occurred above: 2 legacy + 1 replay)
+        # 3. Wrong secrets trigger 403 and eventually lockout (410)
         remaining_to_lockout = MAX_FAILED_ATTEMPTS - 3
         for _ in range(remaining_to_lockout):
             try:
-                _handshake_v2(base, "000000")
+                _handshake_v3(base, "0" * 32)
             except urllib.error.HTTPError as err:
                 assert err.code == 403
             else:

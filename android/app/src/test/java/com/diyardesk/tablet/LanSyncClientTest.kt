@@ -9,6 +9,8 @@ import org.junit.Test
 
 class LanSyncClientTest {
 
+    private val testSecret = "0123456789abcdef0123456789abcdef"
+
     @Test
     fun allowsOnlyPrivateLanHosts() {
         assertTrue(LanSyncClient.isPrivateLanHost("192.168.1.42"))
@@ -25,32 +27,37 @@ class LanSyncClientTest {
     }
 
     @Test
-    fun parsesPairingUriAndHostPort() {
-        val fromUri = LanSyncClient.parsePairingInput("diyardesk://pair?host=192.168.1.12&port=51234&pin=482193")
+    fun parsesPairingUriAndRejectsWeakPins() {
+        val fromUri = LanSyncClient.parsePairingInput(
+            "diyardesk://pair?host=192.168.1.12&port=51234&secret=$testSecret"
+        )
         assertNotNull(fromUri)
         assertEquals("192.168.1.12", fromUri!!.host)
         assertEquals(51234, fromUri.port)
-        assertEquals("482193", fromUri.pin)
+        assertEquals(testSecret, fromUri.secret)
 
-        val fromHostPort = LanSyncClient.parsePairingInput("10.0.1.9:55100", "901234")
+        val grouped = "0123-4567-89ab-cdef-0123-4567-89AB-CDEF"
+        val fromHostPort = LanSyncClient.parsePairingInput("10.0.1.9:55100", grouped)
         assertNotNull(fromHostPort)
         assertEquals("10.0.1.9", fromHostPort!!.host)
         assertEquals(55100, fromHostPort.port)
-        assertEquals("901234", fromHostPort.pin)
+        assertEquals(testSecret, fromHostPort.secret)
 
-        assertNull(LanSyncClient.parsePairingInput("diyardesk://pair?host=8.8.8.8&port=51234&pin=482193"))
-        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:80", "482193"))
-        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:51234", "12"))
+        // Public host, invalid port, and weak 4/6-digit PINs must all be rejected
+        assertNull(LanSyncClient.parsePairingInput("diyardesk://pair?host=8.8.8.8&port=51234&secret=$testSecret"))
+        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:80", testSecret))
+        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:51234", "4821"))
+        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:51234", "482193"))
     }
 
     @Test
     fun computesDeterministicHmacProofAndRequestSignature() {
-        val proof1 = LanSyncClient.computeAuthProof("482193", "aabbccddeeff00112233445566778899", "0102030405060708")
-        val proof2 = LanSyncClient.computeAuthProof("482193", "aabbccddeeff00112233445566778899", "0102030405060708")
+        val proof1 = LanSyncClient.computeAuthProof(testSecret, "aabbccddeeff00112233445566778899", "0102030405060708")
+        val proof2 = LanSyncClient.computeAuthProof(testSecret, "aabbccddeeff00112233445566778899", "0102030405060708")
         assertEquals(64, proof1.length)
         assertEquals(proof1, proof2)
 
-        val key = LanSyncClient.deriveSessionKey("482193", "aabbccddeeff00112233445566778899", "0102030405060708")
+        val key = LanSyncClient.deriveSessionKey(testSecret, "aabbccddeeff00112233445566778899", "0102030405060708")
         assertEquals(32, key.size)
 
         val sigGet = LanSyncClient.signRequest("GET", "/pair/info", 1700000000L, "deadbeef01020304", ByteArray(0), key)

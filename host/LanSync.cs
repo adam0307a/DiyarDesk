@@ -11,8 +11,8 @@ using System.Threading;
 using System.Windows.Forms;
 
 // Cloud-free local Wi-Fi (LAN) pairing & custom theme transfer server for Android companions.
-// Disabled by default; starts only on explicit user action with a short-lived 6-digit PIN
-// and challenge-response + HMAC-SHA256 authenticated requests (protocol v2).
+// Disabled by default; starts only on explicit user action with a short-lived 128-bit
+// pairing secret and challenge-response + HMAC-SHA256 authenticated requests (protocol v3).
 sealed class LanSyncServer
 {
     const int PairTtlSeconds = 600;
@@ -40,7 +40,7 @@ sealed class LanSyncServer
     TcpListener listener;
     Thread acceptThread;
     volatile bool running;
-    string pin = "";
+    string pairingSecret = "";
     string hostIp = "127.0.0.1";
     int port;
     DateTime expiresUtc = DateTime.MinValue;
@@ -68,12 +68,9 @@ sealed class LanSyncServer
         return "127.0.0.1";
     }
 
-    static string GeneratePin()
+    static string GeneratePairingSecret()
     {
-        byte[] buf = new byte[4];
-        using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(buf);
-        uint val = BitConverter.ToUInt32(buf, 0) % 900000u + 100000u;
-        return val.ToString("D6", CultureInfo.InvariantCulture);
+        return RandomHex(16);
     }
 
     static string RandomHex(int byteCount)
@@ -157,13 +154,13 @@ sealed class LanSyncServer
         }
 
         int boundPort = ((IPEndPoint)tcp.LocalEndpoint).Port;
-        string generatedPin = GeneratePin();
+        string generatedSecret = GeneratePairingSecret();
 
         lock (sync)
         {
             listener = tcp;
             port = boundPort;
-            pin = generatedPin;
+            pairingSecret = generatedSecret;
             hostIp = ip;
             expiresUtc = DateTime.UtcNow.AddSeconds(PairTtlSeconds);
             failedAttempts = 0;
@@ -176,7 +173,7 @@ sealed class LanSyncServer
         acceptThread.IsBackground = true;
         acceptThread.Name = "DiyarDesk-LanPair";
         acceptThread.Start();
-        Log.Write("[SYNC] LAN pairing v2 started on " + ip + ":" + boundPort);
+        Log.Write("[SYNC] LAN pairing v3 (128-bit secret) started on " + ip + ":" + boundPort);
         return Info();
     }
 
@@ -190,10 +187,11 @@ sealed class LanSyncServer
                 "active", active,
                 "host", hostIp,
                 "port", port,
-                "pin", active ? pin : "",
-                "uri", active ? ("diyardesk://pair?host=" + hostIp + "&port=" + port + "&pin=" + pin) : "",
+                "secret", active ? pairingSecret : "",
+                "pin", active ? pairingSecret : "",
+                "uri", active ? ("diyardesk://pair?host=" + hostIp + "&port=" + port + "&secret=" + pairingSecret) : "",
                 "expiresIn", rem,
-                "protocol", 2
+                "protocol", 3
             );
         }
     }
@@ -206,7 +204,7 @@ sealed class LanSyncServer
             running = false;
             old = listener;
             listener = null;
-            pin = "";
+            pairingSecret = "";
             port = 0;
             expiresUtc = DateTime.MinValue;
             failedAttempts = 0;
@@ -353,8 +351,8 @@ sealed class LanSyncServer
                 return 403;
             }
 
-            byte[] pinKey = Encoding.UTF8.GetBytes("diyardesk-lan-v2:" + pin);
-            string expectedProof = ToLowerHex(ComputeHmac(pinKey, nonce + ":" + clientNonce));
+            byte[] secretKey = Encoding.UTF8.GetBytes("diyardesk-lan-v3:" + pairingSecret);
+            string expectedProof = ToLowerHex(ComputeHmac(secretKey, nonce + ":" + clientNonce));
             if (!ConstantTimeEquals(expectedProof, proof.ToLowerInvariant()))
             {
                 failedAttempts++;
@@ -362,7 +360,7 @@ sealed class LanSyncServer
                 return 403;
             }
 
-            byte[] sessionKey = ComputeHmac(pinKey, "session:" + nonce + ":" + clientNonce);
+            byte[] sessionKey = ComputeHmac(secretKey, "session:" + nonce + ":" + clientNonce);
             var expiredSessions = new List<string>();
             foreach (var kv in sessions)
             {
@@ -592,7 +590,7 @@ sealed class LanSyncServer
                             WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);
                             return;
                         }
-                        byte[] respBytes = Encoding.UTF8.GetBytes(Json.Stringify(Json.Obj("v", 2, "nonce", nonce)));
+                        byte[] respBytes = Encoding.UTF8.GetBytes(Json.Stringify(Json.Obj("v", 3, "nonce", nonce)));
                         WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", respBytes, null);
                         return;
                     }
@@ -621,7 +619,7 @@ sealed class LanSyncServer
                         }
                         byte[] okAuth = Encoding.UTF8.GetBytes(Json.Stringify(Json.Obj(
                             "ok", true,
-                            "v", 2,
+                            "v", 3,
                             "sessionId", sessionId,
                             "expiresIn", remSec
                         )));

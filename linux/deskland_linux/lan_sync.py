@@ -1,7 +1,7 @@
 """Cloud-free local Wi-Fi (LAN) pairing and theme transfer server for Android companions.
 
 Disabled by default; starts only on explicit user action with a short-lived
-6-digit PIN, challenge-response + HMAC-SHA256 request signing (protocol v2),
+128-bit pairing secret, challenge-response + HMAC-SHA256 request signing (protocol v3),
 automatic expiration, and brute-force lockout.
 """
 
@@ -98,6 +98,7 @@ class LanPairingServer:
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
         self.pin: str = ""
+        self.secret: str = ""
         self.port: int = 0
         self.host_ip: str = "127.0.0.1"
         self.expires_at: float = 0.0
@@ -151,16 +152,16 @@ class LanPairingServer:
                 self.failed_attempts += 1
                 return 403, None, 0
 
-            pin_key = f"diyardesk-lan-v2:{self.pin}".encode("utf-8")
+            secret_key = f"diyardesk-lan-v3:{self.secret}".encode("utf-8")
             expected_proof = hmac.new(
-                pin_key, f"{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256
+                secret_key, f"{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256
             ).hexdigest()
             if not hmac.compare_digest(expected_proof, proof.lower()):
                 self.failed_attempts += 1
                 return 403, None, 0
 
             session_key = hmac.new(
-                pin_key, f"session:{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256
+                secret_key, f"session:{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256
             ).digest()
             expired_sessions = [sid for sid, s in self._sessions.items() if now >= s["expires_at"]]
             for sid in expired_sessions:
@@ -231,7 +232,7 @@ class LanPairingServer:
 
     def start(self) -> dict[str, Any]:
         self.stop()
-        pin = f"{secrets.randbelow(900000) + 100000:06d}"
+        secret = secrets.token_hex(16)
         host_ip = detect_lan_ip()
         listen_host = self.bind_host if self.bind_host is not None else host_ip
         parent = self
@@ -281,7 +282,7 @@ class LanPairingServer:
                     if code == 410 or nonce is None:
                         self.send_error(410, "Pairing session expired")
                         return
-                    raw = json.dumps({"v": 2, "nonce": nonce}).encode("utf-8")
+                    raw = json.dumps({"v": 3, "nonce": nonce}).encode("utf-8")
                     self._send_bytes(raw, "application/json; charset=utf-8")
                     return
 
@@ -357,7 +358,7 @@ class LanPairingServer:
                     self.send_error(403, "Invalid pairing proof")
                     return
                 resp = json.dumps(
-                    {"ok": True, "v": 2, "sessionId": session_id, "expiresIn": rem}
+                    {"ok": True, "v": 3, "sessionId": session_id, "expiresIn": rem}
                 ).encode("utf-8")
                 self._send_bytes(resp, "application/json; charset=utf-8")
 
@@ -374,7 +375,8 @@ class LanPairingServer:
         port = httpd.server_address[1]
         with self._lock:
             self.httpd = httpd
-            self.pin = pin
+            self.secret = secret
+            self.pin = secret
             self.port = port
             self.host_ip = host_ip if self.bind_host is None else listen_host
             self.expires_at = time.monotonic() + self.ttl_seconds
@@ -392,16 +394,18 @@ class LanPairingServer:
                 "active": self.httpd is not None and remaining > 0 and self.failed_attempts < MAX_FAILED_ATTEMPTS,
                 "host": self.host_ip,
                 "port": self.port,
-                "pin": self.pin,
-                "uri": f"diyardesk://pair?host={self.host_ip}&port={self.port}&pin={self.pin}" if self.httpd else "",
+                "secret": self.secret,
+                "pin": self.secret,
+                "uri": f"diyardesk://pair?host={self.host_ip}&port={self.port}&secret={self.secret}" if self.httpd else "",
                 "expiresIn": remaining,
-                "protocol": 2,
+                "protocol": 3,
             }
 
     def stop(self) -> None:
         with self._lock:
             httpd = self.httpd
             self.httpd = None
+            self.secret = ""
             self.pin = ""
             self.port = 0
             self.expires_at = 0.0

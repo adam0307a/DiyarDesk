@@ -12,16 +12,18 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Cloud-free local Wi-Fi (LAN) companion client.
- * Connects strictly to user-entered RFC1918 private LAN addresses using
- * challenge-response + HMAC-SHA256 authenticated sessions (protocol v2).
+ * Connects strictly to user-entered RFC1918 private LAN addresses using a
+ * 128-bit pairing secret and challenge-response + HMAC-SHA256 sessions (protocol v3).
  */
 object LanSyncClient {
 
-    data class PairingTarget(val host: String, val port: Int, val pin: String)
+    data class PairingTarget(val host: String, val port: Int, val secret: String) {
+        val pin: String get() = secret
+    }
     data class LanSession(val sessionId: String, val sessionKey: ByteArray)
 
     private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
-    private val PIN_REGEX = Regex("^\\d{4,8}$")
+    private val SECRET_REGEX = Regex("^[0-9a-f]{32,64}$")
     private val rng = SecureRandom()
     private val sessionCache = ConcurrentHashMap<String, LanSession>()
 
@@ -42,7 +44,11 @@ object LanSyncClient {
         }
     }
 
-    fun parsePairingInput(rawInput: String, fallbackPin: String = ""): PairingTarget? {
+    internal fun normalizeSecret(raw: String): String {
+        return raw.trim().replace("-", "").replace(" ", "").lowercase()
+    }
+
+    fun parsePairingInput(rawInput: String, fallbackSecret: String = ""): PairingTarget? {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return null
         if (trimmed.startsWith("diyardesk://", ignoreCase = true)) {
@@ -54,21 +60,22 @@ object LanSyncClient {
                 }.toMap()
             val host = params["host"]?.trim() ?: return null
             val port = params["port"]?.toIntOrNull() ?: return null
-            val pin = (params["pin"] ?: fallbackPin).trim()
-            return validateTarget(host, port, pin)
+            val rawSecret = params["secret"] ?: params["pin"] ?: fallbackSecret
+            return validateTarget(host, port, rawSecret)
         }
         val colon = trimmed.lastIndexOf(':')
         if (colon <= 0 || colon >= trimmed.length - 1) return null
         val host = trimmed.substring(0, colon).trim()
         val port = trimmed.substring(colon + 1).trim().toIntOrNull() ?: return null
-        return validateTarget(host, port, fallbackPin.trim())
+        return validateTarget(host, port, fallbackSecret)
     }
 
-    private fun validateTarget(host: String, port: Int, pin: String): PairingTarget? {
+    private fun validateTarget(host: String, port: Int, rawSecret: String): PairingTarget? {
         if (!isPrivateLanHost(host)) return null
         if (port !in 1024..65535) return null
-        if (!PIN_REGEX.matches(pin)) return null
-        return PairingTarget(host, port, pin)
+        val normalized = normalizeSecret(rawSecret)
+        if (!SECRET_REGEX.matches(normalized)) return null
+        return PairingTarget(host, port, normalized)
     }
 
     internal fun toHex(bytes: ByteArray): String {
@@ -96,14 +103,14 @@ object LanSyncClient {
         return toHex(hmacSha256Bytes(key, message))
     }
 
-    internal fun computeAuthProof(pin: String, nonce: String, clientNonce: String): String {
-        val pinKey = "diyardesk-lan-v2:$pin".toByteArray(Charsets.UTF_8)
-        return hmacSha256Hex(pinKey, "$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+    internal fun computeAuthProof(secret: String, nonce: String, clientNonce: String): String {
+        val secretKey = "diyardesk-lan-v3:${normalizeSecret(secret)}".toByteArray(Charsets.UTF_8)
+        return hmacSha256Hex(secretKey, "$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
     }
 
-    internal fun deriveSessionKey(pin: String, nonce: String, clientNonce: String): ByteArray {
-        val pinKey = "diyardesk-lan-v2:$pin".toByteArray(Charsets.UTF_8)
-        return hmacSha256Bytes(pinKey, "session:$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+    internal fun deriveSessionKey(secret: String, nonce: String, clientNonce: String): ByteArray {
+        val secretKey = "diyardesk-lan-v3:${normalizeSecret(secret)}".toByteArray(Charsets.UTF_8)
+        return hmacSha256Bytes(secretKey, "session:$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
     }
 
     internal fun signRequest(
@@ -125,7 +132,7 @@ object LanSyncClient {
         return toHex(buf)
     }
 
-    private fun cacheKey(target: PairingTarget): String = "${target.host}:${target.port}:${target.pin}"
+    private fun cacheKey(target: PairingTarget): String = "${target.host}:${target.port}:${target.secret}"
 
     private fun authenticate(target: PairingTarget, forceRefresh: Boolean = false): LanSession {
         val key = cacheKey(target)
@@ -149,7 +156,7 @@ object LanSyncClient {
         }
 
         val clientNonce = randomHex(16)
-        val proof = computeAuthProof(target.pin, serverNonce, clientNonce)
+        val proof = computeAuthProof(target.secret, serverNonce, clientNonce)
         val authBytes = JSONObject().apply {
             put("nonce", serverNonce)
             put("clientNonce", clientNonce)
@@ -177,7 +184,7 @@ object LanSyncClient {
             authConn.disconnect()
         }
 
-        val sessionKey = deriveSessionKey(target.pin, serverNonce, clientNonce)
+        val sessionKey = deriveSessionKey(target.secret, serverNonce, clientNonce)
         val session = LanSession(sessionId, sessionKey)
         sessionCache[key] = session
         return session

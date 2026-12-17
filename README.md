@@ -141,14 +141,14 @@ All **39 built-in themes** are free, unlocked, localized in 8 languages, equippe
 - **Smart power & Eco Mode:** 15 FPS Eco Mode, automatic pause on maximized/fullscreen windows, games, meetings, lock screen, RDP, and Battery Saver (with optional *Disable auto-pause*).
 - **Offline atmosphere & automation:** **Solar Sync** (dawn/day/dusk/night cycle), **Seasonal Atmosphere** auto-mode, **Window-Aware** mode, **Universal Audio Beat** reactivity, **Local Playlist** rotation, and optional **mpv** hardware video backend.
 - **Custom theme importer:** drag & drop `.zip` / `.deskland` packs, standalone `.html`, `.glsl` / `.frag` shaders, images, or looping videos directly into Settings (`+ Import theme…`) with built-in format guide (`?`).
-- **Cloudless LAN Sync:** pair desktop and Android tablets over local Wi-Fi using a 6-digit PIN + HMAC-SHA256 challenge-response (v2) to sync active theme and parameters bidirectionally with zero cloud servers.
+- **Cloudless LAN Sync:** pair desktop and Android tablets over local Wi-Fi using a 128-bit pairing secret + HMAC-SHA256 challenge-response (v3) to sync active theme and parameters bidirectionally with zero cloud servers.
 - **Local CLI / IPC automation:** control DiyarDesk via `DiyarDesk.exe --ctl <status|setwp|setprop|rust-gl|lowmode|pause|play|toggle|random|solar|playlist|reload|exit>`.
 - **8 UI languages:** English (`en`), Türkçe (`tr`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`), Deutsch (`de`), Français (`fr`), 日本語 (`ja`), and 한국어 (`ko`).
 - **100% offline & private:** no accounts, telemetry, store APIs, or auto-updater endpoints; privacy-safe snapshot/video sharing replaces real desktop icons with sample placeholders.
 
 ## Architecture, Security & Benchmarks
 
-- **[Threat Model (`docs/THREAT_MODEL.md`)](docs/THREAT_MODEL.md):** trust boundaries, per-theme origin isolation (`<id>.custom.local`), capability-gated host bridges, Named Pipe SID ACLs, and LAN Sync v2 HMAC-SHA256 authentication.
+- **[Threat Model (`docs/THREAT_MODEL.md`)](docs/THREAT_MODEL.md):** trust boundaries, per-theme origin isolation (`<id>.custom.local`), capability-gated host bridges, fail-closed Named Pipe SID ACLs, and LAN Sync v3 HMAC-SHA256 authentication.
 - **[Benchmarks & Profiling (`docs/BENCHMARKS.md`)](docs/BENCHMARKS.md):** reproducible Windows measurement script ([`tools/benchmark-windows.ps1`](tools/benchmark-windows.ps1)), process-tree methodology, and 4K/multi-monitor memory notes.
 - **[Compatibility Matrix (`docs/COMPATIBILITY.md`)](docs/COMPATIBILITY.md):** OS/desktop support, OpenGL 3.3 / GLES 3.0 requirements, frame pacing profiles, and known platform notes.
 
@@ -298,7 +298,7 @@ Windows'ta DiyarDesk, **39 yerleşik temanın tamamını** yerel **Rust + OpenGL
   - **ASCII Shader Serisi (Rust GL):** **Şövalye Kedi (`ascii-cat-knight`)**, **Palyaço Balığı ve Anemon (`ascii-clownfish`)**, **Denizanası Kalbi (`ascii-jellyfish`)**, **Köpekbalığı Takibi (`ascii-shark`)**, **Yağmur Sonrası Nilüfer (`ascii-lotus`)**
   - **Widget'lar, Fizik ve Klasik Dünyalar:** **DiyarDesk Impulse (OpenGL & Widget'lar)** (Material You saat, dalgalı SMTC müzik oynatıcı, çevrimdışı `.ics` takvim, görevler, notlar), **AI Mascot Lab (OpenGL)**, **Studio Glass 3B**, **Kâğıt Bahçe (`papercut`)**, **Sessiz Kar (`quietsnow`)**, **İstanbul — Boğaz Gün Batımı**, **Güneş Sistemi (`solar-system`)**, **Liquid Glass**, **Thinking Orbs**, **Software World**, **VoxelCraft**, **Neumorph**, **Claymorph**, **Neobrutalism**, **Sahra**, **Kutup Gecesi**, **Aurora**, **Kış**, **Zen Takımadası**, **Çayır**, **Sahil**, **Orman Açıklığı**, **Gül Deresi**, **Yarık**, **Yıldırım**, **Cep Dünyası** ve **Böcek**.
 - **Çoklu monitör ve güç yönetimi:** Ana ekran / Bağımsız / Genişletilmiş / Aynala kipleri; **Eco Mod (15 FPS)**; tam ekran, oyun, toplantı, ekran kilidi ve pil tasarrufunda otomatik duraklatma (isteğe bağlı kapatılabilir).
-- **Çevrimdışı otomasyon:** **Güneş Döngüsü (Solar Sync)**, **Mevsimsel Atmosfer**, **Pencere Duyarlı** fizik, **Evrensel Ses Ritmi**, **Otomatik Tema Döngüsü (Playlist)**, **mpv** donanım hızlandırmalı video desteği, 6 haneli PIN + HMAC-SHA256 challenge-response (v2) ile bulutsuz çift yönlü **Yerel Wi-Fi (LAN) Eşleştirme** ve yerel **CLI/IPC** kontrolü (`DiyarDesk.exe --ctl ...`).
+- **Çevrimdışı otomasyon:** **Güneş Döngüsü (Solar Sync)**, **Mevsimsel Atmosfer**, **Pencere Duyarlı** fizik, **Evrensel Ses Ritmi**, **Otomatik Tema Döngüsü (Playlist)**, **mpv** donanım hızlandırmalı video desteği, 128-bit eşleştirme gizli anahtarı + HMAC-SHA256 challenge-response (v3) ile bulutsuz çift yönlü **Yerel Wi-Fi (LAN) Eşleştirme** ve yerel **CLI/IPC** kontrolü (`DiyarDesk.exe --ctl ...`).
 - **Özel tema içe aktarma:** `.zip` / `.deskland` paketleri, tek dosyalı `.html`, `.glsl` / `.frag` shader, görsel ve video duvar kağıtları.
 - **8 arayüz dili:** Türkçe, İngilizce, Basitleştirilmiş Çince, Geleneksel Çince, Almanca, Fransızca, Japonca ve Korece.
 - **Mimari, Güvenlik ve Ölçüm Belgeleri:** [Tehdit Modeli](docs/THREAT_MODEL.md) · [Benchmark Metodolojisi](docs/BENCHMARKS.md) · [Uyumluluk Matrisi](docs/COMPATIBILITY.md)

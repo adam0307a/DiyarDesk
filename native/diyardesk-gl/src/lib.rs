@@ -58,9 +58,9 @@ use std::collections::VecDeque;
 use std::ffi::{c_char, c_void, CStr};
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 #[cfg(target_os = "windows")]
-use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::sync::mpsc;
 #[cfg(target_os = "windows")]
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -193,7 +193,6 @@ pub(crate) enum EngineCommand {
         vk: i32,
         text: String,
     },
-    Shutdown,
 }
 
 pub(crate) fn target_frame_duration(paused: bool, low_mode: bool, transitioning: bool) -> Duration {
@@ -261,7 +260,6 @@ pub(crate) fn apply_engine_command(st: &mut AppState, cmd: EngineCommand) -> boo
             st.handle_key(kind, vk, &text);
             true
         }
-        EngineCommand::Shutdown => false,
     }
 }
 
@@ -283,12 +281,145 @@ pub(crate) fn drain_state_outbox(st: &mut AppState, shared: &Mutex<VecDeque<Stri
     }
 }
 
+pub(crate) struct InboxBatch {
+    pub shutdown: bool,
+    pub resize: Option<(i32, i32, f32)>,
+    pub paused: Option<bool>,
+    pub low_mode: Option<bool>,
+    pub mouse_move: Option<(f32, f32)>,
+    pub reliable: Vec<EngineCommand>,
+}
+
+#[derive(Default)]
+pub(crate) struct EngineInbox {
+    shutdown: bool,
+    pending_resize: Option<(i32, i32, f32)>,
+    pending_paused: Option<bool>,
+    pending_low_mode: Option<bool>,
+    pending_mouse_move: Option<(f32, f32)>,
+    reliable: VecDeque<EngineCommand>,
+}
+
+fn is_ephemeral_json(cmd: &EngineCommand) -> bool {
+    match cmd {
+        EngineCommand::PostJson(text) => {
+            text.contains("\"t\":\"icons\"")
+                || text.contains("\"t\":\"windows\"")
+                || text.contains("\"t\":\"audio\"")
+        }
+        _ => false,
+    }
+}
+
+impl EngineInbox {
+    pub(crate) fn has_pending(&self) -> bool {
+        self.shutdown
+            || self.pending_resize.is_some()
+            || self.pending_paused.is_some()
+            || self.pending_low_mode.is_some()
+            || self.pending_mouse_move.is_some()
+            || !self.reliable.is_empty()
+    }
+
+    pub(crate) fn set_resize(&mut self, width: i32, height: i32, dpi_scale: f32) {
+        self.pending_resize = Some((width, height, dpi_scale));
+    }
+
+    pub(crate) fn set_paused(&mut self, paused: bool) {
+        self.pending_paused = Some(paused);
+    }
+
+    pub(crate) fn set_low_mode(&mut self, low: bool) {
+        self.pending_low_mode = Some(low);
+    }
+
+    pub(crate) fn set_mouse_move(&mut self, css_x: f32, css_y: f32) {
+        self.pending_mouse_move = Some((css_x, css_y));
+    }
+
+    pub(crate) fn request_shutdown(&mut self) {
+        self.shutdown = true;
+    }
+
+    pub(crate) fn push_reliable(&mut self, cmd: EngineCommand) -> bool {
+        if self.reliable.len() >= ENGINE_CMD_QUEUE_CAP {
+            if let Some(pos) = self.reliable.iter().position(is_ephemeral_json) {
+                self.reliable.remove(pos);
+            } else {
+                eprintln!("DiyarDeskGl: reliable command queue full ({ENGINE_CMD_QUEUE_CAP}); dropping command");
+                return false;
+            }
+        }
+        self.reliable.push_back(cmd);
+        true
+    }
+
+    pub(crate) fn take_batch(&mut self) -> InboxBatch {
+        InboxBatch {
+            shutdown: self.shutdown,
+            resize: self.pending_resize.take(),
+            paused: self.pending_paused.take(),
+            low_mode: self.pending_low_mode.take(),
+            mouse_move: self.pending_mouse_move.take(),
+            reliable: self.reliable.drain(..).collect(),
+        }
+    }
+}
+
+pub(crate) fn apply_inbox_batch(st: &mut AppState, batch: InboxBatch) -> (bool, bool) {
+    if batch.shutdown {
+        return (false, true);
+    }
+    let mut wake = false;
+    if let Some((width, height, dpi_scale)) = batch.resize {
+        wake |= apply_engine_command(
+            st,
+            EngineCommand::Resize {
+                width,
+                height,
+                dpi_scale,
+            },
+        );
+    }
+    if let Some(p) = batch.paused {
+        wake |= apply_engine_command(st, EngineCommand::SetPaused(p));
+    }
+    if let Some(low) = batch.low_mode {
+        wake |= apply_engine_command(st, EngineCommand::SetLowMode(low));
+    }
+    for cmd in batch.reliable {
+        wake |= apply_engine_command(st, cmd);
+    }
+    if let Some((css_x, css_y)) = batch.mouse_move {
+        wake |= apply_engine_command(
+            st,
+            EngineCommand::Mouse {
+                kind: 0,
+                css_x,
+                css_y,
+            },
+        );
+    }
+    (wake, false)
+}
+
 #[cfg(target_os = "windows")]
 pub struct GlEngine {
-    cmd_tx: SyncSender<EngineCommand>,
+    inbox: Arc<(Mutex<EngineInbox>, Condvar)>,
     outbox: Arc<Mutex<VecDeque<String>>>,
     stop_flag: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
+}
+
+#[cfg(target_os = "windows")]
+impl GlEngine {
+    fn update_inbox<F: FnOnce(&mut EngineInbox)>(&self, f: F) {
+        let (lock, cvar) = &*self.inbox;
+        if let Ok(mut guard) = lock.lock() {
+            f(&mut guard);
+            cvar.notify_one();
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -302,11 +433,12 @@ pub unsafe extern "C" fn ddgl_create(
     if hwnd == 0 {
         return std::ptr::null_mut();
     }
-    let (cmd_tx, cmd_rx) = mpsc::sync_channel::<EngineCommand>(ENGINE_CMD_QUEUE_CAP);
+    let inbox = Arc::new((Mutex::new(EngineInbox::default()), Condvar::new()));
     let outbox = Arc::new(Mutex::new(VecDeque::new()));
     let stop_flag = Arc::new(AtomicBool::new(false));
 
     let (init_tx, init_rx) = mpsc::channel::<Result<(), String>>();
+    let inbox_bg = Arc::clone(&inbox);
     let outbox_bg = Arc::clone(&outbox);
     let stop_bg = Arc::clone(&stop_flag);
 
@@ -344,37 +476,50 @@ pub unsafe extern "C" fn ddgl_create(
                 if stop_bg.load(Ordering::Relaxed) {
                     break;
                 }
-                let now = Instant::now();
-                if now >= next_frame {
-                    break;
-                }
-                let wait = next_frame.saturating_duration_since(now);
-                match cmd_rx.recv_timeout(wait) {
-                    Ok(EngineCommand::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
+                let batch = {
+                    let (lock, cvar) = &*inbox_bg;
+                    let Ok(mut guard) = lock.lock() else {
+                        stop_bg.store(true, Ordering::Relaxed);
+                        break;
+                    };
+                    let now = Instant::now();
+                    if now >= next_frame {
+                        if guard.has_pending() {
+                            Some(guard.take_batch())
+                        } else {
+                            None
+                        }
+                    } else if !guard.has_pending() {
+                        let wait = next_frame.saturating_duration_since(now);
+                        let (g, _) = match cvar.wait_timeout(guard, wait) {
+                            Ok(res) => res,
+                            Err(poisoned) => poisoned.into_inner(),
+                        };
+                        guard = g;
+                        if guard.has_pending() {
+                            Some(guard.take_batch())
+                        } else {
+                            None
+                        }
+                    } else {
+                        Some(guard.take_batch())
+                    }
+                };
+
+                if let Some(b) = batch {
+                    let (wake, should_stop) = apply_inbox_batch(&mut state, b);
+                    drain_state_outbox(&mut state, &outbox_bg);
+                    if should_stop {
                         stop_bg.store(true, Ordering::Relaxed);
                         break;
                     }
-                    Ok(cmd) => {
-                        let mut wake = apply_engine_command(&mut state, cmd);
-                        while let Ok(more) = cmd_rx.try_recv() {
-                            if matches!(more, EngineCommand::Shutdown) {
-                                stop_bg.store(true, Ordering::Relaxed);
-                                break;
-                            }
-                            if apply_engine_command(&mut state, more) {
-                                wake = true;
-                            }
-                        }
-                        drain_state_outbox(&mut state, &outbox_bg);
-                        if stop_bg.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        if wake && !state.paused {
-                            next_frame = Instant::now();
-                            break;
-                        }
+                    if wake && !state.paused {
+                        next_frame = Instant::now();
+                        break;
                     }
-                    Err(RecvTimeoutError::Timeout) => break,
+                }
+                if Instant::now() >= next_frame {
+                    break;
                 }
             }
 
@@ -382,15 +527,19 @@ pub unsafe extern "C" fn ddgl_create(
                 break;
             }
 
-            while let Ok(cmd) = cmd_rx.try_recv() {
-                if matches!(cmd, EngineCommand::Shutdown) {
+            let extra_batch = {
+                let (lock, _) = &*inbox_bg;
+                lock.lock()
+                    .ok()
+                    .filter(|g| g.has_pending())
+                    .map(|mut g| g.take_batch())
+            };
+            if let Some(b) = extra_batch {
+                let (_, should_stop) = apply_inbox_batch(&mut state, b);
+                if should_stop {
                     stop_bg.store(true, Ordering::Relaxed);
                     break;
                 }
-                apply_engine_command(&mut state, cmd);
-            }
-            if stop_bg.load(Ordering::Relaxed) {
-                break;
             }
 
             let frame_start = Instant::now();
@@ -420,7 +569,7 @@ pub unsafe extern "C" fn ddgl_create(
 
     match init_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(Ok(())) => Box::into_raw(Box::new(GlEngine {
-            cmd_tx,
+            inbox,
             outbox,
             stop_flag,
             worker: Some(worker),
@@ -441,7 +590,7 @@ pub unsafe extern "C" fn ddgl_destroy(engine: *mut GlEngine) {
     }
     let mut eng = Box::from_raw(engine);
     eng.stop_flag.store(true, Ordering::Release);
-    let _ = eng.cmd_tx.try_send(EngineCommand::Shutdown);
+    eng.update_inbox(|q| q.request_shutdown());
     if let Some(h) = eng.worker.take() {
         let _ = h.join();
     }
@@ -451,24 +600,21 @@ pub unsafe extern "C" fn ddgl_destroy(engine: *mut GlEngine) {
 #[no_mangle]
 pub unsafe extern "C" fn ddgl_resize(engine: *mut GlEngine, width: i32, height: i32, dpi_scale: f32) {
     if engine.is_null() { return; }
-    let eng = &*engine;
-    let _ = eng.cmd_tx.try_send(EngineCommand::Resize { width, height, dpi_scale });
+    (&*engine).update_inbox(|q| q.set_resize(width, height, dpi_scale));
 }
 
 #[cfg(target_os = "windows")]
 #[no_mangle]
 pub unsafe extern "C" fn ddgl_set_paused(engine: *mut GlEngine, paused: i32) {
     if engine.is_null() { return; }
-    let eng = &*engine;
-    let _ = eng.cmd_tx.try_send(EngineCommand::SetPaused(paused != 0));
+    (&*engine).update_inbox(|q| q.set_paused(paused != 0));
 }
 
 #[cfg(target_os = "windows")]
 #[no_mangle]
 pub unsafe extern "C" fn ddgl_set_low_mode(engine: *mut GlEngine, low: i32) {
     if engine.is_null() { return; }
-    let eng = &*engine;
-    let _ = eng.cmd_tx.try_send(EngineCommand::SetLowMode(low != 0));
+    (&*engine).update_inbox(|q| q.set_low_mode(low != 0));
 }
 
 #[cfg(target_os = "windows")]
@@ -476,8 +622,9 @@ pub unsafe extern "C" fn ddgl_set_low_mode(engine: *mut GlEngine, low: i32) {
 pub unsafe extern "C" fn ddgl_post_json(engine: *mut GlEngine, utf8_ptr: *const c_char) {
     if engine.is_null() || utf8_ptr.is_null() { return; }
     let Ok(text) = CStr::from_ptr(utf8_ptr).to_str() else { return };
-    let eng = &*engine;
-    let _ = eng.cmd_tx.try_send(EngineCommand::PostJson(text.to_string()));
+    (&*engine).update_inbox(|q| {
+        q.push_reliable(EngineCommand::PostJson(text.to_string()));
+    });
 }
 
 #[cfg(target_os = "windows")]
@@ -485,11 +632,16 @@ pub unsafe extern "C" fn ddgl_post_json(engine: *mut GlEngine, utf8_ptr: *const 
 pub unsafe extern "C" fn ddgl_mouse(engine: *mut GlEngine, kind: i32, css_x: f32, css_y: f32) -> i32 {
     if engine.is_null() { return 0; }
     let eng = &*engine;
-    if eng.cmd_tx.try_send(EngineCommand::Mouse { kind, css_x, css_y }).is_ok() {
-        1
+    let (lock, cvar) = &*eng.inbox;
+    let Ok(mut guard) = lock.lock() else { return 0 };
+    let ok = if kind == 0 {
+        guard.set_mouse_move(css_x, css_y);
+        true
     } else {
-        0
-    }
+        guard.push_reliable(EngineCommand::Mouse { kind, css_x, css_y })
+    };
+    cvar.notify_one();
+    if ok { 1 } else { 0 }
 }
 
 #[cfg(target_os = "windows")]
@@ -501,11 +653,12 @@ pub unsafe extern "C" fn ddgl_key(engine: *mut GlEngine, kind: i32, vk: i32, utf
     } else {
         CStr::from_ptr(utf8_ptr).to_str().unwrap_or("")
     };
-    let eng = &*engine;
-    let _ = eng.cmd_tx.try_send(EngineCommand::Key {
-        kind,
-        vk,
-        text: text.to_string(),
+    (&*engine).update_inbox(|q| {
+        q.push_reliable(EngineCommand::Key {
+            kind,
+            vk,
+            text: text.to_string(),
+        });
     });
 }
 
@@ -1298,6 +1451,57 @@ mod engine_loop_tests {
         drain_state_outbox(&mut st, &shared);
         let q = shared.lock().unwrap();
         assert_eq!(q.len(), ENGINE_OUTBOX_CAP);
+    }
+
+    #[test]
+    fn inbox_coalesces_mouse_resize_pause_and_low_mode_without_drops() {
+        let mut inbox = EngineInbox::default();
+        for i in 0..10_000 {
+            inbox.set_mouse_move(i as f32, (i * 2) as f32);
+        }
+        inbox.set_resize(1024, 768, 1.0);
+        inbox.set_resize(2560, 1440, 1.25);
+        inbox.set_paused(true);
+        inbox.set_paused(false);
+        inbox.set_low_mode(true);
+
+        let batch = inbox.take_batch();
+        assert!(!inbox.has_pending());
+        assert!(batch.reliable.is_empty());
+        assert_eq!(batch.mouse_move, Some((9999.0, 19998.0)));
+        assert_eq!(batch.resize, Some((2560, 1440, 1.25)));
+        assert_eq!(batch.paused, Some(false));
+        assert_eq!(batch.low_mode, Some(true));
+
+        let mut st = AppState::new(800, 600, 1.0);
+        let (wake, shutdown) = apply_inbox_batch(&mut st, batch);
+        assert!(wake);
+        assert!(!shutdown);
+        assert_eq!(st.width_px, 2560);
+        assert_eq!(st.height_px, 1440);
+        assert!(!st.paused);
+        assert!(st.low_mode);
+    }
+
+    #[test]
+    fn inbox_evicts_ephemeral_icons_json_before_dropping_theme_command() {
+        let mut inbox = EngineInbox::default();
+        for i in 0..ENGINE_CMD_QUEUE_CAP {
+            assert!(inbox.push_reliable(EngineCommand::PostJson(format!(
+                r#"{{"t":"icons","vis":true,"seq":{i},"r":[]}}"#
+            ))));
+        }
+        assert!(inbox.push_reliable(EngineCommand::PostJson(
+            r#"{"t":"theme","id":"istanbul"}"#.to_string()
+        )));
+
+        let batch = inbox.take_batch();
+        assert_eq!(batch.reliable.len(), ENGINE_CMD_QUEUE_CAP);
+
+        let mut st = AppState::new(800, 600, 1.0);
+        let (_, shutdown) = apply_inbox_batch(&mut st, batch);
+        assert!(!shutdown);
+        assert_eq!(st.theme_id, "istanbul");
     }
 }
 
