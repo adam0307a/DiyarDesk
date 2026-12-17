@@ -7,6 +7,8 @@ using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
@@ -60,9 +62,59 @@ static class EnvironmentHelper
 
 sealed class IpcControlServer
 {
+    public const int MaxRequestBytes = 64 * 1024;
+    public const int MaxResponseBytes = 256 * 1024;
+
     public static string PipeName
     {
         get { return "DiyarDesk_IPC" + InstallProfile.Suffix; }
+    }
+
+    static PipeSecurity CreateCurrentUserPipeSecurity()
+    {
+        try
+        {
+            using (var identity = WindowsIdentity.GetCurrent())
+            {
+                SecurityIdentifier currentUser = identity != null ? identity.User : null;
+                if (currentUser == null)
+                {
+                    Log.Write("[IPC] Warning: could not resolve current user SID for Named Pipe ACL");
+                    return null;
+                }
+                var security = new PipeSecurity();
+                security.AddAccessRule(new PipeAccessRule(currentUser, PipeAccessRights.FullControl, AccessControlType.Allow));
+                return security;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("[IPC] Failed to build PipeSecurity: " + ex.Message);
+            return null;
+        }
+    }
+
+    public static string ReadBoundedLine(Stream stream, int maxBytes, out bool tooLarge)
+    {
+        tooLarge = false;
+        using (var ms = new MemoryStream())
+        {
+            while (true)
+            {
+                int b = stream.ReadByte();
+                if (b < 0 || b == '\n') break;
+                if (ms.Length >= maxBytes)
+                {
+                    tooLarge = true;
+                    return null;
+                }
+                ms.WriteByte((byte)b);
+            }
+            byte[] buf = ms.ToArray();
+            int len = buf.Length;
+            if (len > 0 && buf[len - 1] == (byte)'\r') len--;
+            return new UTF8Encoding(false).GetString(buf, 0, len);
+        }
     }
 
     readonly Func<Dictionary<string, object>, Dictionary<string, object>> handler;
@@ -100,19 +152,23 @@ sealed class IpcControlServer
 
     void AcceptLoop()
     {
+        PipeSecurity pipeSecurity = CreateCurrentUserPipeSecurity();
         while (running)
         {
             NamedPipeServerStream server = null;
             try
             {
-                server = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.None);
+                server = pipeSecurity != null
+                    ? new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, pipeSecurity)
+                    : new NamedPipeServerStream(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.None);
                 server.WaitForConnection();
                 if (!running) break;
                 ServeClient(server);
             }
-            catch
+            catch (Exception ex)
             {
                 if (!running) break;
+                Log.Write("[IPC] AcceptLoop error: " + ex.Message);
                 Thread.Sleep(150);
             }
             finally
@@ -129,10 +185,15 @@ sealed class IpcControlServer
     {
         try
         {
-            var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, true);
-            string line = reader.ReadLine();
+            bool tooLarge;
+            string line = ReadBoundedLine(pipe, MaxRequestBytes, out tooLarge);
             Dictionary<string, object> resp;
-            if (string.IsNullOrWhiteSpace(line))
+            if (tooLarge)
+            {
+                Log.Write("[IPC] Rejected oversized request (>" + MaxRequestBytes + " bytes)");
+                resp = Json.Obj("ok", false, "error", "request too large (max 64 KB)");
+            }
+            else if (string.IsNullOrWhiteSpace(line))
             {
                 resp = Json.Obj("ok", false, "error", "empty request");
             }
@@ -148,7 +209,10 @@ sealed class IpcControlServer
             pipe.Write(outBytes, 0, outBytes.Length);
             pipe.Flush();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log.Write("[IPC] ServeClient error: " + ex.Message);
+        }
     }
 }
 
@@ -238,11 +302,11 @@ static class IpcControlClient
                 byte[] bytes = new UTF8Encoding(false).GetBytes(Json.Stringify(req) + "\n");
                 client.Write(bytes, 0, bytes.Length);
                 client.Flush();
-                var reader = new StreamReader(client, new UTF8Encoding(false), false, 4096, true);
-                string line = reader.ReadLine();
-                if (string.IsNullOrEmpty(line))
+                bool respTooLarge;
+                string line = IpcControlServer.ReadBoundedLine(client, IpcControlServer.MaxResponseBytes, out respTooLarge);
+                if (respTooLarge || string.IsNullOrEmpty(line))
                 {
-                    Console.Error.WriteLine("error: empty response");
+                    Console.Error.WriteLine(respTooLarge ? "error: response too large" : "error: empty response");
                     return 1;
                 }
                 var resp = Json.Parse(line) as Dictionary<string, object>;
@@ -289,9 +353,9 @@ static class IpcControlClient
                 byte[] bytes = new UTF8Encoding(false).GetBytes(Json.Stringify(req) + "\n");
                 client.Write(bytes, 0, bytes.Length);
                 client.Flush();
-                var reader = new StreamReader(client, new UTF8Encoding(false), false, 4096, true);
-                string line = reader.ReadLine();
-                if (string.IsNullOrEmpty(line)) return false;
+                bool respTooLarge;
+                string line = IpcControlServer.ReadBoundedLine(client, IpcControlServer.MaxResponseBytes, out respTooLarge);
+                if (respTooLarge || string.IsNullOrEmpty(line)) return false;
                 var resp = Json.Parse(line) as Dictionary<string, object>;
                 return resp != null && resp.ContainsKey("ok") && resp["ok"] is bool && (bool)resp["ok"];
             }

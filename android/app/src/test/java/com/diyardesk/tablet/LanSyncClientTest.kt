@@ -26,20 +26,37 @@ class LanSyncClientTest {
 
     @Test
     fun parsesPairingUriAndHostPort() {
-        val fromUri = LanSyncClient.parsePairingInput("diyardesk://pair?host=192.168.1.12&port=51234&pin=4821")
+        val fromUri = LanSyncClient.parsePairingInput("diyardesk://pair?host=192.168.1.12&port=51234&pin=482193")
         assertNotNull(fromUri)
         assertEquals("192.168.1.12", fromUri!!.host)
         assertEquals(51234, fromUri.port)
-        assertEquals("4821", fromUri.pin)
+        assertEquals("482193", fromUri.pin)
 
-        val fromHostPort = LanSyncClient.parsePairingInput("10.0.1.9:55100", "9012")
+        val fromHostPort = LanSyncClient.parsePairingInput("10.0.1.9:55100", "901234")
         assertNotNull(fromHostPort)
         assertEquals("10.0.1.9", fromHostPort!!.host)
         assertEquals(55100, fromHostPort.port)
-        assertEquals("9012", fromHostPort.pin)
+        assertEquals("901234", fromHostPort.pin)
 
-        assertNull(LanSyncClient.parsePairingInput("diyardesk://pair?host=8.8.8.8&port=51234&pin=4821"))
-        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:80", "4821"))
+        assertNull(LanSyncClient.parsePairingInput("diyardesk://pair?host=8.8.8.8&port=51234&pin=482193"))
+        assertNull(LanSyncClient.parsePairingInput("192.168.1.12:80", "482193"))
         assertNull(LanSyncClient.parsePairingInput("192.168.1.12:51234", "12"))
+    }
+
+    @Test
+    fun computesDeterministicHmacProofAndRequestSignature() {
+        val proof1 = LanSyncClient.computeAuthProof("482193", "aabbccddeeff00112233445566778899", "0102030405060708")
+        val proof2 = LanSyncClient.computeAuthProof("482193", "aabbccddeeff00112233445566778899", "0102030405060708")
+        assertEquals(64, proof1.length)
+        assertEquals(proof1, proof2)
+
+        val key = LanSyncClient.deriveSessionKey("482193", "aabbccddeeff00112233445566778899", "0102030405060708")
+        assertEquals(32, key.size)
+
+        val sigGet = LanSyncClient.signRequest("GET", "/pair/info", 1700000000L, "deadbeef01020304", ByteArray(0), key)
+        val sigPost = LanSyncClient.signRequest("POST", "/pair/handoff", 1700000000L, "deadbeef01020304", "{}".toByteArray(Charsets.UTF_8), key)
+        assertEquals(64, sigGet.length)
+        assertEquals(64, sigPost.length)
+        assertFalse(sigGet == sigPost)
     }
 }

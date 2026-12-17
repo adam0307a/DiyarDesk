@@ -70,7 +70,11 @@ sealed class NativeGlHost : IDisposable
             string dll = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "diyardesk_gl.dll");
             return File.Exists(dll);
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            Log.Write("[GL] IsAvailable check failed: " + ex.Message);
+            return false;
+        }
     }
 
     public GlSurfaceControl Surface { get; private set; }
@@ -81,6 +85,23 @@ sealed class NativeGlHost : IDisposable
     readonly byte[] pollBuf = new byte[16384];
     float lastDpi = 1.0f;
     bool disposed;
+    long lastErrorLogMs;
+    int suppressedErrors;
+
+    void LogGlError(string op, Exception ex)
+    {
+        long nowMs = DateTime.UtcNow.Ticks / 10000L;
+        if (nowMs - lastErrorLogMs < 5000L)
+        {
+            suppressedErrors++;
+            return;
+        }
+        int suppressed = suppressedErrors;
+        suppressedErrors = 0;
+        lastErrorLogMs = nowMs;
+        string suffix = suppressed > 0 ? (" (+" + suppressed + " suppressed)") : "";
+        Log.Write("[GL] " + op + " failed: " + ex.GetType().Name + ": " + ex.Message + suffix);
+    }
 
     public bool Start(Control parent, float dpiScale)
     {
@@ -103,7 +124,7 @@ sealed class NativeGlHost : IDisposable
         }
         catch (Exception ex)
         {
-            Log.Write("Native OpenGL başlatma hatası: " + ex.Message);
+            Log.Write("[GL] Native OpenGL başlatma hatası: " + ex.Message);
             engine = IntPtr.Zero;
         }
 
@@ -117,7 +138,7 @@ sealed class NativeGlHost : IDisposable
         eventTimer.Interval = 40;
         eventTimer.Tick += delegate { DrainEvents(); };
         eventTimer.Start();
-        Log.Write("Rust OpenGL 3.3 Core motoru başlatıldı (" + w + "x" + h + ", dpi=" + lastDpi.ToString("0.00") + ")");
+        Log.Write("[GL] Rust OpenGL 3.3 Core motoru başlatıldı (" + w + "x" + h + ", dpi=" + lastDpi.ToString("0.00") + ")");
         return true;
     }
 
@@ -128,19 +149,21 @@ sealed class NativeGlHost : IDisposable
         if (!IsRunning || Surface == null || Surface.IsDisposed) return;
         lastDpi = dpiScale > 0.1f ? dpiScale : 1.0f;
         try { ddgl_resize(engine, Math.Max(64, Surface.Width), Math.Max(64, Surface.Height), lastDpi); }
-        catch { }
+        catch (Exception ex) { LogGlError("ddgl_resize", ex); }
     }
 
     public void SetPaused(bool paused)
     {
         if (!IsRunning) return;
-        try { ddgl_set_paused(engine, paused ? 1 : 0); } catch { }
+        try { ddgl_set_paused(engine, paused ? 1 : 0); }
+        catch (Exception ex) { LogGlError("ddgl_set_paused", ex); }
     }
 
     public void SetLowMode(bool low)
     {
         if (!IsRunning) return;
-        try { ddgl_set_low_mode(engine, low ? 1 : 0); } catch { }
+        try { ddgl_set_low_mode(engine, low ? 1 : 0); }
+        catch (Exception ex) { LogGlError("ddgl_set_low_mode", ex); }
     }
 
     public void PostJson(string json)
@@ -153,7 +176,7 @@ sealed class NativeGlHost : IDisposable
             Buffer.BlockCopy(raw, 0, nt, 0, raw.Length);
             ddgl_post_json(engine, nt);
         }
-        catch { }
+        catch (Exception ex) { LogGlError("ddgl_post_json", ex); }
     }
 
     // kind: 0=move, 1=down, 2=up, 3=leave
@@ -166,7 +189,11 @@ sealed class NativeGlHost : IDisposable
             if (kind == 1 || kind == 2) DrainEvents();
             return handled;
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            LogGlError("ddgl_mouse", ex);
+            return false;
+        }
     }
 
     // kind: 0=text insert, 1=special key (vk: 0x08 Backspace, 0x0D Enter, 0x1B Escape)
@@ -184,7 +211,7 @@ sealed class NativeGlHost : IDisposable
             }
             ddgl_key(engine, kind, vk, nt);
         }
-        catch { }
+        catch (Exception ex) { LogGlError("ddgl_key", ex); }
     }
 
     void DrainEvents()
@@ -194,13 +221,18 @@ sealed class NativeGlHost : IDisposable
         {
             int n = 0;
             try { n = ddgl_poll_event(engine, pollBuf, pollBuf.Length); }
-            catch { break; }
+            catch (Exception ex)
+            {
+                LogGlError("ddgl_poll_event", ex);
+                break;
+            }
             if (n <= 0) break;
             string msg = Encoding.UTF8.GetString(pollBuf, 0, n);
             var cb = EventReceived;
             if (cb != null)
             {
-                try { cb(msg); } catch { }
+                try { cb(msg); }
+                catch (Exception ex) { LogGlError("EventReceived", ex); }
             }
         }
     }
@@ -211,12 +243,14 @@ sealed class NativeGlHost : IDisposable
         disposed = true;
         if (eventTimer != null)
         {
-            try { eventTimer.Stop(); eventTimer.Dispose(); } catch { }
+            try { eventTimer.Stop(); eventTimer.Dispose(); }
+            catch (Exception ex) { LogGlError("eventTimer.Dispose", ex); }
             eventTimer = null;
         }
         if (engine != IntPtr.Zero)
         {
-            try { ddgl_destroy(engine); } catch { }
+            try { ddgl_destroy(engine); }
+            catch (Exception ex) { LogGlError("ddgl_destroy", ex); }
             engine = IntPtr.Zero;
         }
         if (Surface != null)
@@ -226,7 +260,7 @@ sealed class NativeGlHost : IDisposable
                 if (Surface.Parent != null) Surface.Parent.Controls.Remove(Surface);
                 Surface.Dispose();
             }
-            catch { }
+            catch (Exception ex) { LogGlError("Surface.Dispose", ex); }
             Surface = null;
         }
     }

@@ -1,11 +1,8 @@
 use crate::ai_mascots::AiMascotsRenderer;
-use crate::ascii_cat_knight::AsciiCatKnightRenderer;
-use crate::ascii_lab::AsciiLabRenderer;
 use crate::aurora::AuroraRenderer;
 use crate::beach::BeachRenderer;
 use crate::cat_shore::CatShoreRenderer;
 use crate::claymorph::ClaymorphRenderer;
-use crate::cosmic_eye::CosmicEyeRenderer;
 use crate::custom_glsl::CustomGlslRenderer;
 use crate::custom_plugin::CustomPluginRenderer;
 use crate::eye_within_words::EyeWithinWordsRenderer;
@@ -14,7 +11,6 @@ use crate::gl::*;
 use crate::liquidglass::LiquidGlassRenderer;
 use crate::glade::GladeRenderer;
 use crate::istanbul::IstanbulRenderer;
-use crate::lull_focus::LullFocusRenderer;
 use crate::meadow::MeadowRenderer;
 use crate::neumorph::NeumorphRenderer;
 use crate::papercut::PapercutRenderer;
@@ -34,10 +30,10 @@ use crate::state::*;
 use crate::strike::StrikeRenderer;
 use crate::studio_glass::StudioGlassRenderer;
 use crate::text::TextRenderer;
+use crate::theme_registry::{ThemeRenderCtx, ThemeRegistry};
 use crate::themes::resolve_shader_and_params;
 use crate::thinking_orbs::ThinkingOrbsRenderer;
 use crate::transition::{TransitionKind, TransitionPass};
-use crate::turkish_flag::TurkishFlagRenderer;
 use crate::winter::WinterRenderer;
 use chrono::{DateTime, Datelike, Local, NaiveDate, Timelike};
 use std::collections::HashMap;
@@ -131,16 +127,7 @@ pub struct Renderer {
     persephone_renderer: Option<PersephoneRenderer>,
     eye_within_words_renderer: Option<EyeWithinWordsRenderer>,
     eye_within_words_failed: bool,
-    cosmic_eye_renderer: Option<CosmicEyeRenderer>,
-    cosmic_eye_failed: bool,
-    ascii_lab_renderer: Option<AsciiLabRenderer>,
-    ascii_lab_failed: bool,
-    ascii_cat_knight_renderer: Option<AsciiCatKnightRenderer>,
-    ascii_cat_knight_failed: bool,
-    turkish_flag_renderer: Option<TurkishFlagRenderer>,
-    turkish_flag_failed: bool,
-    lull_focus_renderer: Option<LullFocusRenderer>,
-    lull_focus_failed: bool,
+    registry: ThemeRegistry,
     custom_glsl_renderer: Option<CustomGlslRenderer>,
     custom_plugin_renderer: Option<CustomPluginRenderer>,
     active_theme_id: String,
@@ -216,16 +203,7 @@ impl Renderer {
             persephone_renderer: None,
             eye_within_words_renderer: None,
             eye_within_words_failed: false,
-            cosmic_eye_renderer: None,
-            cosmic_eye_failed: false,
-            ascii_lab_renderer: None,
-            ascii_lab_failed: false,
-            ascii_cat_knight_renderer: None,
-            ascii_cat_knight_failed: false,
-            turkish_flag_renderer: None,
-            turkish_flag_failed: false,
-            lull_focus_renderer: None,
-            lull_focus_failed: false,
+            registry: ThemeRegistry::with_builtins(),
             custom_glsl_renderer: None,
             custom_plugin_renderer: None,
             active_theme_id: String::new(),
@@ -325,21 +303,7 @@ impl Renderer {
         if let Some(mut er) = self.eye_within_words_renderer.take() {
             er.destroy(gl);
         }
-        if let Some(mut cr) = self.cosmic_eye_renderer.take() {
-            cr.destroy(gl);
-        }
-        if let Some(mut ar) = self.ascii_lab_renderer.take() {
-            ar.destroy(gl);
-        }
-        if let Some(mut ack) = self.ascii_cat_knight_renderer.take() {
-            ack.destroy(gl);
-        }
-        if let Some(mut tfr) = self.turkish_flag_renderer.take() {
-            tfr.destroy(gl);
-        }
-        if let Some(mut lfr) = self.lull_focus_renderer.take() {
-            lfr.destroy(gl);
-        }
+        self.registry.destroy_all(gl);
         if let Some(mut cgr) = self.custom_glsl_renderer.take() {
             cgr.destroy(gl);
         }
@@ -589,15 +553,10 @@ impl Renderer {
             self.cat_shore_renderer.is_some(),
             self.persephone_renderer.is_some(),
             self.eye_within_words_renderer.is_some(),
-            self.cosmic_eye_renderer.is_some(),
-            self.ascii_lab_renderer.is_some(),
-            self.ascii_cat_knight_renderer.is_some(),
-            self.turkish_flag_renderer.is_some(),
-            self.lull_focus_renderer.is_some(),
             self.custom_glsl_renderer.is_some(),
             self.custom_plugin_renderer.is_some(),
         ];
-        flags.iter().filter(|&&b| b).count()
+        flags.iter().filter(|&&b| b).count() + self.registry.loaded_count()
     }
 
     /// Destroys GPU resources (FBOs, textures, VAOs, programs) owned by inactive themes
@@ -647,11 +606,7 @@ impl Renderer {
             evict_slot!(cat_shore_renderer, st.is_cat_shore_theme());
             evict_slot!(persephone_renderer, st.is_persephone_theme());
             evict_slot!(eye_within_words_renderer, st.is_eye_within_words_theme());
-            evict_slot!(cosmic_eye_renderer, st.is_cosmic_eye_theme());
-            evict_slot!(ascii_lab_renderer, st.is_ascii_lab_theme());
-            evict_slot!(ascii_cat_knight_renderer, st.is_ascii_cat_knight_theme());
-            evict_slot!(turkish_flag_renderer, st.is_turkish_flag_theme());
-            evict_slot!(lull_focus_renderer, st.is_lull_focus_theme());
+            self.registry.evict_except(gl, &st.theme_id);
 
             if !st.is_impulse_theme() {
                 self.scene_fbo.destroy(gl);
@@ -1196,80 +1151,14 @@ impl Renderer {
                 return;
             }
         }
-        if st.is_cosmic_eye_theme() {
-            if self.cosmic_eye_renderer.is_none() && !self.cosmic_eye_failed {
-                match CosmicEyeRenderer::new(gl) {
-                    Ok(cr) => self.cosmic_eye_renderer = Some(cr),
-                    Err(err) => {
-                        eprintln!("DiyarDeskGl: cosmic-eye init failed: {err}");
-                        self.cosmic_eye_failed = true;
-                    }
-                }
-            }
-            if let Some(cr) = self.cosmic_eye_renderer.as_mut() {
-                cr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_ascii_lab_theme() {
-            if self.ascii_lab_renderer.is_none() && !self.ascii_lab_failed {
-                match AsciiLabRenderer::new(gl) {
-                    Ok(ar) => self.ascii_lab_renderer = Some(ar),
-                    Err(err) => {
-                        eprintln!("DiyarDeskGl: ascii-lab init failed: {err}");
-                        self.ascii_lab_failed = true;
-                    }
-                }
-            }
-            if let Some(ar) = self.ascii_lab_renderer.as_mut() {
-                ar.render(gl, st);
-                return;
-            }
-        }
-        if st.is_ascii_cat_knight_theme() {
-            if self.ascii_cat_knight_renderer.is_none() && !self.ascii_cat_knight_failed {
-                match AsciiCatKnightRenderer::new(gl) {
-                    Ok(ack) => self.ascii_cat_knight_renderer = Some(ack),
-                    Err(err) => {
-                        eprintln!("DiyarDeskGl: ascii-cat-knight init failed: {err}");
-                        self.ascii_cat_knight_failed = true;
-                    }
-                }
-            }
-            if let Some(ack) = self.ascii_cat_knight_renderer.as_mut() {
-                ack.render(gl, st);
-                return;
-            }
-        }
-        if st.is_turkish_flag_theme() {
-            if self.turkish_flag_renderer.is_none() && !self.turkish_flag_failed {
-                match TurkishFlagRenderer::new(gl) {
-                    Ok(tfr) => self.turkish_flag_renderer = Some(tfr),
-                    Err(err) => {
-                        eprintln!("DiyarDeskGl: turkish-flag init failed: {err}");
-                        self.turkish_flag_failed = true;
-                    }
-                }
-            }
-            if let Some(tfr) = self.turkish_flag_renderer.as_mut() {
-                tfr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_lull_focus_theme() {
-            if self.lull_focus_renderer.is_none() && !self.lull_focus_failed {
-                match LullFocusRenderer::new(gl) {
-                    Ok(lfr) => self.lull_focus_renderer = Some(lfr),
-                    Err(err) => {
-                        eprintln!("DiyarDeskGl: lull-focus init failed: {err}");
-                        self.lull_focus_failed = true;
-                    }
-                }
-            }
-            if let Some(lfr) = self.lull_focus_renderer.as_mut() {
-                lfr.render(gl, st, &mut self.text);
-                return;
-            }
+        let active_id = st.theme_id.clone();
+        let mut rctx = ThemeRenderCtx {
+            gl,
+            state: st,
+            text: &mut self.text,
+        };
+        if self.registry.try_render(&active_id, &mut rctx) {
+            return;
         }
         if !st.is_impulse_theme() {
             self.render_shader_theme(gl, st);
@@ -2356,6 +2245,9 @@ mod tests {
 
     #[test]
     fn evicts_inactive_theme_renderers_on_theme_switch() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         unsafe {
             let hinst = GetModuleHandleA(std::ptr::null());
             let cls = b"DiyarGlEvictionTest\0";
@@ -2404,10 +2296,18 @@ mod tests {
             assert!(renderer.desert_renderer.is_none());
             assert_ne!(renderer.scene_fbo.fbo, 0);
 
-            // 4. Switch back to Papercut -> Impulse FBOs destroyed
+            // 4b. Switch to registry-managed Turkish Flag -> Papercut evicted
+            st.theme_id = "turkish-flag".to_string();
+            renderer.render(&gl, &mut st);
+            assert_eq!(renderer.loaded_renderer_count(), 1);
+            assert_eq!(renderer.registry.loaded_count(), 1);
+            assert!(renderer.papercut_renderer.is_none());
+
+            // 4c. Switch back to Papercut -> Turkish Flag evicted from ThemeRegistry
             st.theme_id = "papercut".to_string();
             renderer.render(&gl, &mut st);
             assert_eq!(renderer.loaded_renderer_count(), 1);
+            assert_eq!(renderer.registry.loaded_count(), 0);
             assert!(renderer.papercut_renderer.is_some());
             assert_eq!(renderer.scene_fbo.fbo, 0);
             assert_eq!(renderer.blur_a.fbo, 0);

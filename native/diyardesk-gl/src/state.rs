@@ -918,6 +918,7 @@ impl AppState {
         self.theme_id == "lull-focus"
     }
 
+    #[allow(dead_code)]
     pub fn is_ascii_lab_theme(&self) -> bool {
         self.is_ascii_clownfish_theme()
             || self.is_ascii_jellyfish_theme()

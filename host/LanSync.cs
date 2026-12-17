@@ -11,11 +11,29 @@ using System.Threading;
 using System.Windows.Forms;
 
 // Cloud-free local Wi-Fi (LAN) pairing & custom theme transfer server for Android companions.
-// Disabled by default; starts only on explicit user action with a short-lived 4-digit PIN.
+// Disabled by default; starts only on explicit user action with a short-lived 6-digit PIN
+// and challenge-response + HMAC-SHA256 authenticated requests (protocol v2).
 sealed class LanSyncServer
 {
     const int PairTtlSeconds = 600;
     const int MaxFailedAttempts = 5;
+    const int ChallengeTtlSeconds = 60;
+    const int MaxPendingNonces = 16;
+    const int MaxActiveSessions = 8;
+    const int MaxSeenReqNonces = 512;
+    const int MaxLineBytes = 4096;
+    const int MaxHeaders = 32;
+    const int MaxHeaderBytes = 16384;
+    const int MaxAuthBodyBytes = 4096;
+    const int MaxHandoffBodyBytes = 262144;
+    const int MaxClockSkewSeconds = 120;
+
+    sealed class LanSession
+    {
+        public byte[] Key;
+        public DateTime ExpiresUtc;
+        public readonly HashSet<string> SeenNonces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    }
 
     readonly object sync = new object();
     public Action<Dictionary<string, object>> HandoffReceived;
@@ -27,6 +45,8 @@ sealed class LanSyncServer
     int port;
     DateTime expiresUtc = DateTime.MinValue;
     int failedAttempts;
+    readonly Dictionary<string, DateTime> pendingNonces = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, LanSession> sessions = new Dictionary<string, LanSession>(StringComparer.OrdinalIgnoreCase);
 
     public static string DetectLanIp()
     {
@@ -52,18 +72,92 @@ sealed class LanSyncServer
     {
         byte[] buf = new byte[4];
         using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(buf);
-        uint val = BitConverter.ToUInt32(buf, 0) % 9000u + 1000u;
-        return val.ToString("D4", CultureInfo.InvariantCulture);
+        uint val = BitConverter.ToUInt32(buf, 0) % 900000u + 100000u;
+        return val.ToString("D6", CultureInfo.InvariantCulture);
+    }
+
+    static string RandomHex(int byteCount)
+    {
+        byte[] buf = new byte[byteCount];
+        using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(buf);
+        return ToLowerHex(buf);
+    }
+
+    static string ToLowerHex(byte[] bytes)
+    {
+        var sb = new StringBuilder(bytes.Length * 2);
+        for (int i = 0; i < bytes.Length; i++)
+            sb.Append(bytes[i].ToString("x2", CultureInfo.InvariantCulture));
+        return sb.ToString();
+    }
+
+    static bool IsHexString(string s, int minLen, int maxLen)
+    {
+        if (string.IsNullOrEmpty(s) || s.Length < minLen || s.Length > maxLen) return false;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    static bool ConstantTimeEquals(string a, string b)
+    {
+        if (a == null || b == null || a.Length != b.Length) return false;
+        int diff = 0;
+        for (int i = 0; i < a.Length; i++) diff |= a[i] ^ b[i];
+        return diff == 0;
+    }
+
+    static byte[] ComputeHmac(byte[] key, string text)
+    {
+        byte[] msg = Encoding.UTF8.GetBytes(text);
+        using (var h = new HMACSHA256(key))
+        {
+            return h.ComputeHash(msg);
+        }
+    }
+
+    static string ComputeSha256Hex(byte[] data)
+    {
+        using (var sha = SHA256.Create())
+        {
+            return ToLowerHex(sha.ComputeHash(data ?? new byte[0]));
+        }
+    }
+
+    static long UnixNow()
+    {
+        return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
     }
 
     public Dictionary<string, object> Start()
     {
         Stop();
-        var tcp = new TcpListener(IPAddress.Any, 0);
-        tcp.Start();
+        string ip = DetectLanIp();
+        IPAddress bindAddr;
+        if (!IPAddress.TryParse(ip, out bindAddr))
+            bindAddr = IPAddress.Loopback;
+
+        TcpListener tcp;
+        try
+        {
+            tcp = new TcpListener(bindAddr, 0);
+            tcp.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("[SYNC] Bind failed on " + bindAddr + ", falling back to loopback: " + ex.Message);
+            bindAddr = IPAddress.Loopback;
+            ip = "127.0.0.1";
+            tcp = new TcpListener(bindAddr, 0);
+            tcp.Start();
+        }
+
         int boundPort = ((IPEndPoint)tcp.LocalEndpoint).Port;
         string generatedPin = GeneratePin();
-        string ip = DetectLanIp();
 
         lock (sync)
         {
@@ -73,6 +167,8 @@ sealed class LanSyncServer
             hostIp = ip;
             expiresUtc = DateTime.UtcNow.AddSeconds(PairTtlSeconds);
             failedAttempts = 0;
+            pendingNonces.Clear();
+            sessions.Clear();
             running = true;
         }
 
@@ -80,6 +176,7 @@ sealed class LanSyncServer
         acceptThread.IsBackground = true;
         acceptThread.Name = "DiyarDesk-LanPair";
         acceptThread.Start();
+        Log.Write("[SYNC] LAN pairing v2 started on " + ip + ":" + boundPort);
         return Info();
     }
 
@@ -95,7 +192,8 @@ sealed class LanSyncServer
                 "port", port,
                 "pin", active ? pin : "",
                 "uri", active ? ("diyardesk://pair?host=" + hostIp + "&port=" + port + "&pin=" + pin) : "",
-                "expiresIn", rem
+                "expiresIn", rem,
+                "protocol", 2
             );
         }
     }
@@ -112,10 +210,13 @@ sealed class LanSyncServer
             port = 0;
             expiresUtc = DateTime.MinValue;
             failedAttempts = 0;
+            pendingNonces.Clear();
+            sessions.Clear();
         }
         if (old != null)
         {
-            try { old.Stop(); } catch { }
+            try { old.Stop(); }
+            catch (Exception ex) { Log.Write("[SYNC] Listener stop error: " + ex.Message); }
         }
     }
 
@@ -131,12 +232,234 @@ sealed class LanSyncServer
                 if (l == null) break;
                 client = l.AcceptTcpClient();
             }
-            catch
+            catch (Exception ex)
             {
                 if (!running) break;
+                Log.Write("[SYNC] AcceptLoop error: " + ex.Message);
                 continue;
             }
             ThreadPool.QueueUserWorkItem(delegate { HandleClient(client); });
+        }
+    }
+
+    static string ReadBoundedAsciiLine(Stream stream, int maxBytes, out bool tooLarge, out bool eof)
+    {
+        tooLarge = false;
+        eof = false;
+        using (var ms = new MemoryStream())
+        {
+            while (true)
+            {
+                int b = stream.ReadByte();
+                if (b < 0)
+                {
+                    if (ms.Length == 0) eof = true;
+                    break;
+                }
+                if (b == '\n') break;
+                if (ms.Length >= maxBytes)
+                {
+                    tooLarge = true;
+                    return null;
+                }
+                ms.WriteByte((byte)b);
+            }
+            byte[] buf = ms.ToArray();
+            int len = buf.Length;
+            if (len > 0 && buf[len - 1] == (byte)'\r') len--;
+            return Encoding.ASCII.GetString(buf, 0, len);
+        }
+    }
+
+    static byte[] ReadExactBytes(Stream stream, int count)
+    {
+        byte[] buf = new byte[count];
+        int offset = 0;
+        while (offset < count)
+        {
+            int n = stream.Read(buf, offset, count - offset);
+            if (n <= 0) return null;
+            offset += n;
+        }
+        return buf;
+    }
+
+    string IssueChallengeNonce(out int statusCode)
+    {
+        lock (sync)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!running || now >= expiresUtc || failedAttempts >= MaxFailedAttempts)
+            {
+                statusCode = 410;
+                return null;
+            }
+            var expired = new List<string>();
+            foreach (var kv in pendingNonces)
+            {
+                if (now >= kv.Value) expired.Add(kv.Key);
+            }
+            for (int i = 0; i < expired.Count; i++) pendingNonces.Remove(expired[i]);
+
+            while (pendingNonces.Count >= MaxPendingNonces)
+            {
+                string oldestKey = null;
+                DateTime oldestExp = DateTime.MaxValue;
+                foreach (var kv in pendingNonces)
+                {
+                    if (kv.Value < oldestExp)
+                    {
+                        oldestExp = kv.Value;
+                        oldestKey = kv.Key;
+                    }
+                }
+                if (oldestKey == null) break;
+                pendingNonces.Remove(oldestKey);
+            }
+
+            string nonce = RandomHex(16);
+            pendingNonces[nonce] = now.AddSeconds(ChallengeTtlSeconds);
+            statusCode = 200;
+            return nonce;
+        }
+    }
+
+    int AuthenticateChallenge(string nonce, string clientNonce, string proof, out string sessionId, out int remSeconds)
+    {
+        sessionId = null;
+        remSeconds = 0;
+        lock (sync)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!running || now >= expiresUtc || failedAttempts >= MaxFailedAttempts)
+                return 410;
+
+            if (!IsHexString(nonce, 16, 64) || !IsHexString(clientNonce, 16, 64) || !IsHexString(proof, 64, 64))
+            {
+                failedAttempts++;
+                return 403;
+            }
+
+            DateTime nonceExp;
+            if (!pendingNonces.TryGetValue(nonce, out nonceExp))
+            {
+                failedAttempts++;
+                return 403;
+            }
+            pendingNonces.Remove(nonce);
+            if (now >= nonceExp)
+            {
+                failedAttempts++;
+                return 403;
+            }
+
+            byte[] pinKey = Encoding.UTF8.GetBytes("diyardesk-lan-v2:" + pin);
+            string expectedProof = ToLowerHex(ComputeHmac(pinKey, nonce + ":" + clientNonce));
+            if (!ConstantTimeEquals(expectedProof, proof.ToLowerInvariant()))
+            {
+                failedAttempts++;
+                Log.Write("[SYNC] Rejected invalid pairing proof (attempt " + failedAttempts + "/" + MaxFailedAttempts + ")");
+                return 403;
+            }
+
+            byte[] sessionKey = ComputeHmac(pinKey, "session:" + nonce + ":" + clientNonce);
+            var expiredSessions = new List<string>();
+            foreach (var kv in sessions)
+            {
+                if (now >= kv.Value.ExpiresUtc) expiredSessions.Add(kv.Key);
+            }
+            for (int i = 0; i < expiredSessions.Count; i++) sessions.Remove(expiredSessions[i]);
+
+            while (sessions.Count >= MaxActiveSessions)
+            {
+                string oldestId = null;
+                DateTime oldestExp = DateTime.MaxValue;
+                foreach (var kv in sessions)
+                {
+                    if (kv.Value.ExpiresUtc < oldestExp)
+                    {
+                        oldestExp = kv.Value.ExpiresUtc;
+                        oldestId = kv.Key;
+                    }
+                }
+                if (oldestId == null) break;
+                sessions.Remove(oldestId);
+            }
+
+            sessionId = RandomHex(16);
+            sessions[sessionId] = new LanSession
+            {
+                Key = sessionKey,
+                ExpiresUtc = expiresUtc
+            };
+            remSeconds = Math.Max(0, (int)(expiresUtc - now).TotalSeconds);
+            return 200;
+        }
+    }
+
+    int ValidateSignedRequest(
+        string method,
+        string path,
+        byte[] bodyBytes,
+        string sessionId,
+        string tsStr,
+        string reqNonce,
+        string sigHex)
+    {
+        string bodyHash = ComputeSha256Hex(bodyBytes);
+        lock (sync)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!running || now >= expiresUtc || failedAttempts >= MaxFailedAttempts)
+                return 410;
+
+            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(tsStr) ||
+                !IsHexString(reqNonce, 16, 64) || !IsHexString(sigHex, 64, 64))
+            {
+                failedAttempts++;
+                return 403;
+            }
+
+            long ts;
+            if (!long.TryParse(tsStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out ts))
+            {
+                failedAttempts++;
+                return 403;
+            }
+            long nowUnix = UnixNow();
+            if (Math.Abs(nowUnix - ts) > MaxClockSkewSeconds)
+            {
+                failedAttempts++;
+                return 403;
+            }
+
+            LanSession sess;
+            if (!sessions.TryGetValue(sessionId, out sess) || now >= sess.ExpiresUtc)
+            {
+                failedAttempts++;
+                return 403;
+            }
+
+            if (sess.SeenNonces.Contains(reqNonce))
+            {
+                failedAttempts++;
+                Log.Write("[SYNC] Blocked replayed LAN request nonce");
+                return 403;
+            }
+
+            string canonical = method + "\n" + path + "\n" + tsStr + "\n" + reqNonce + "\n" + bodyHash;
+            string expectedSig = ToLowerHex(ComputeHmac(sess.Key, canonical));
+            if (!ConstantTimeEquals(expectedSig, sigHex.ToLowerInvariant()))
+            {
+                failedAttempts++;
+                Log.Write("[SYNC] Blocked invalid HMAC request signature (attempt " + failedAttempts + "/" + MaxFailedAttempts + ")");
+                return 403;
+            }
+
+            if (sess.SeenNonces.Count >= MaxSeenReqNonces)
+                sess.SeenNonces.Clear();
+            sess.SeenNonces.Add(reqNonce);
+            return 200;
         }
     }
 
@@ -149,80 +472,183 @@ sealed class LanSyncServer
                 client.ReceiveTimeout = 5000;
                 client.SendTimeout = 15000;
                 using (NetworkStream ns = client.GetStream())
-                using (var reader = new StreamReader(ns, Encoding.ASCII, false, 4096, true))
+                using (var bs = new BufferedStream(ns, 4096))
                 {
-                    string reqLine = reader.ReadLine();
-                    if (string.IsNullOrEmpty(reqLine)) return;
-                    string[] parts = reqLine.Split(' ');
-                    if (parts.Length < 2)
+                    bool lineTooLarge, eof;
+                    string reqLine = ReadBoundedAsciiLine(bs, MaxLineBytes, out lineTooLarge, out eof);
+                    if (eof && string.IsNullOrEmpty(reqLine)) return;
+                    if (lineTooLarge || string.IsNullOrEmpty(reqLine))
                     {
                         WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Bad Request"), null);
                         return;
                     }
+
+                    string[] parts = reqLine.Split(' ');
+                    if (parts.Length != 3 ||
+                        (!string.Equals(parts[2], "HTTP/1.1", StringComparison.OrdinalIgnoreCase) &&
+                         !string.Equals(parts[2], "HTTP/1.0", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Bad Request"), null);
+                        return;
+                    }
+
                     string method = parts[0].ToUpperInvariant();
                     if (method != "GET" && method != "POST")
                     {
                         WriteResponse(ns, 405, "Method Not Allowed", "text/plain", Encoding.UTF8.GetBytes("Method Not Allowed"), null);
                         return;
                     }
-                    string headerPin = null;
+
+                    string headerSession = null;
+                    string headerTs = null;
+                    string headerReqNonce = null;
+                    string headerSig = null;
                     int contentLength = 0;
-                    string line;
+                    bool hasContentLength = false;
                     int headerCount = 0;
-                    while (!string.IsNullOrEmpty(line = reader.ReadLine()) && headerCount < 64)
+                    int totalHeaderBytes = 0;
+
+                    while (true)
                     {
-                        headerCount++;
-                        int idx = line.IndexOf(':');
-                        if (idx > 0)
+                        string line = ReadBoundedAsciiLine(bs, MaxLineBytes, out lineTooLarge, out eof);
+                        if (lineTooLarge)
                         {
-                            string hk = line.Substring(0, idx).Trim();
-                            string hv = line.Substring(idx + 1).Trim();
-                            if (string.Equals(hk, "X-Diyar-Pin", StringComparison.OrdinalIgnoreCase))
-                                headerPin = hv;
-                            else if (string.Equals(hk, "Content-Length", StringComparison.OrdinalIgnoreCase))
-                                int.TryParse(hv, NumberStyles.Integer, CultureInfo.InvariantCulture, out contentLength);
+                            WriteResponse(ns, 431, "Request Header Fields Too Large", "text/plain", Encoding.UTF8.GetBytes("Header too large"), null);
+                            return;
                         }
+                        if (eof || string.IsNullOrEmpty(line)) break;
+                        headerCount++;
+                        totalHeaderBytes += line.Length + 2;
+                        if (headerCount > MaxHeaders || totalHeaderBytes > MaxHeaderBytes)
+                        {
+                            WriteResponse(ns, 431, "Request Header Fields Too Large", "text/plain", Encoding.UTF8.GetBytes("Too many headers"), null);
+                            return;
+                        }
+                        int idx = line.IndexOf(':');
+                        if (idx <= 0) continue;
+                        string hk = line.Substring(0, idx).Trim();
+                        string hv = line.Substring(idx + 1).Trim();
+                        if (string.Equals(hk, "Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
+                        {
+                            WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Chunked encoding not supported"), null);
+                            return;
+                        }
+                        else if (string.Equals(hk, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int parsedLen;
+                            if (hasContentLength || !int.TryParse(hv, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedLen) || parsedLen < 0)
+                            {
+                                WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Invalid Content-Length"), null);
+                                return;
+                            }
+                            contentLength = parsedLen;
+                            hasContentLength = true;
+                        }
+                        else if (string.Equals(hk, "X-Diyar-Session", StringComparison.OrdinalIgnoreCase))
+                            headerSession = hv;
+                        else if (string.Equals(hk, "X-Diyar-Ts", StringComparison.OrdinalIgnoreCase))
+                            headerTs = hv;
+                        else if (string.Equals(hk, "X-Diyar-ReqNonce", StringComparison.OrdinalIgnoreCase))
+                            headerReqNonce = hv;
+                        else if (string.Equals(hk, "X-Diyar-Sig", StringComparison.OrdinalIgnoreCase))
+                            headerSig = hv;
                     }
 
                     string rawTarget = parts[1];
                     string path = rawTarget;
-                    string query = "";
                     int qIdx = rawTarget.IndexOf('?');
-                    if (qIdx >= 0)
-                    {
-                        path = rawTarget.Substring(0, qIdx);
-                        query = rawTarget.Substring(qIdx + 1);
-                    }
-                    string suppliedPin = !string.IsNullOrEmpty(headerPin) ? headerPin : ExtractQueryParam(query, "pin");
+                    if (qIdx >= 0) path = rawTarget.Substring(0, qIdx);
 
-                    int authCode = ValidatePin(suppliedPin);
-                    if (authCode == 410)
+                    if (method == "GET" && contentLength > 0)
+                    {
+                        WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Unexpected GET body"), null);
+                        return;
+                    }
+
+                    int maxBody = (method == "POST" && path == "/pair/auth") ? MaxAuthBodyBytes : MaxHandoffBodyBytes;
+                    if (contentLength > maxBody)
+                    {
+                        WriteResponse(ns, 413, "Payload Too Large", "text/plain", Encoding.UTF8.GetBytes("Payload too large"), null);
+                        return;
+                    }
+
+                    byte[] bodyBytes = new byte[0];
+                    if (method == "POST" && contentLength > 0)
+                    {
+                        bodyBytes = ReadExactBytes(bs, contentLength);
+                        if (bodyBytes == null)
+                        {
+                            WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Incomplete request body"), null);
+                            return;
+                        }
+                    }
+
+                    if (method == "GET" && path == "/pair/challenge")
+                    {
+                        int cStatus;
+                        string nonce = IssueChallengeNonce(out cStatus);
+                        if (cStatus == 410)
+                        {
+                            WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);
+                            return;
+                        }
+                        byte[] respBytes = Encoding.UTF8.GetBytes(Json.Stringify(Json.Obj("v", 2, "nonce", nonce)));
+                        WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", respBytes, null);
+                        return;
+                    }
+
+                    if (method == "POST" && path == "/pair/auth")
+                    {
+                        string authRaw = Encoding.UTF8.GetString(bodyBytes);
+                        var authObj = Json.Parse(authRaw) as Dictionary<string, object>;
+                        object nObj, cnObj, pObj;
+                        string nonce = (authObj != null && authObj.TryGetValue("nonce", out nObj)) ? nObj as string : null;
+                        string clientNonce = (authObj != null && authObj.TryGetValue("clientNonce", out cnObj)) ? cnObj as string : null;
+                        string proof = (authObj != null && authObj.TryGetValue("proof", out pObj)) ? pObj as string : null;
+
+                        string sessionId;
+                        int remSec;
+                        int authStatus = AuthenticateChallenge(nonce, clientNonce, proof, out sessionId, out remSec);
+                        if (authStatus == 410)
+                        {
+                            WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);
+                            return;
+                        }
+                        if (authStatus == 403)
+                        {
+                            WriteResponse(ns, 403, "Forbidden", "text/plain", Encoding.UTF8.GetBytes("Invalid pairing proof"), null);
+                            return;
+                        }
+                        byte[] okAuth = Encoding.UTF8.GetBytes(Json.Stringify(Json.Obj(
+                            "ok", true,
+                            "v", 2,
+                            "sessionId", sessionId,
+                            "expiresIn", remSec
+                        )));
+                        WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", okAuth, null);
+                        return;
+                    }
+
+                    int sigCode = ValidateSignedRequest(method, path, bodyBytes, headerSession, headerTs, headerReqNonce, headerSig);
+                    if (sigCode == 410)
                     {
                         WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);
                         return;
                     }
-                    if (authCode == 403)
+                    if (sigCode == 403)
                     {
-                        WriteResponse(ns, 403, "Forbidden", "text/plain", Encoding.UTF8.GetBytes("Invalid pairing PIN"), null);
+                        WriteResponse(ns, 403, "Forbidden", "text/plain", Encoding.UTF8.GetBytes("Invalid or expired session signature"), null);
                         return;
                     }
 
                     if (method == "POST" && path == "/pair/handoff")
                     {
-                        if (contentLength <= 0 || contentLength > 262144)
+                        if (bodyBytes.Length == 0)
                         {
-                            WriteResponse(ns, 413, "Payload Too Large", "text/plain", Encoding.UTF8.GetBytes("Invalid payload size"), null);
+                            WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Empty handoff payload"), null);
                             return;
                         }
-                        char[] cbuf = new char[contentLength];
-                        int readTotal = 0;
-                        while (readTotal < contentLength)
-                        {
-                            int n = reader.Read(cbuf, readTotal, contentLength - readTotal);
-                            if (n <= 0) break;
-                            readTotal += n;
-                        }
-                        string rawBody = new string(cbuf, 0, readTotal);
+                        string rawBody = Encoding.UTF8.GetString(bodyBytes);
                         var bodyObj = Json.Parse(rawBody) as Dictionary<string, object>;
                         if (bodyObj == null)
                         {
@@ -284,29 +710,10 @@ sealed class LanSyncServer
                     WriteResponse(ns, 404, "Not Found", "text/plain", Encoding.UTF8.GetBytes("Not Found"), null);
                 }
             }
-            catch { }
-        }
-    }
-
-    int ValidatePin(string supplied)
-    {
-        lock (sync)
-        {
-            if (!running || DateTime.UtcNow >= expiresUtc || failedAttempts >= MaxFailedAttempts)
-                return 410;
-            if (string.IsNullOrEmpty(supplied) || supplied.Length != pin.Length)
+            catch (Exception ex)
             {
-                failedAttempts++;
-                return 403;
+                Log.Write("[SYNC] Client handler error: " + ex.Message);
             }
-            int diff = 0;
-            for (int i = 0; i < pin.Length; i++) diff |= pin[i] ^ supplied[i];
-            if (diff != 0)
-            {
-                failedAttempts++;
-                return 403;
-            }
-            return 200;
         }
     }
 
@@ -345,20 +752,6 @@ sealed class LanSyncServer
             File.WriteAllText(p, Json.Stringify(imp), new UTF8Encoding(false));
         }
         catch { }
-    }
-
-    static string ExtractQueryParam(string query, string key)
-    {
-        if (string.IsNullOrEmpty(query)) return "";
-        string[] pairs = query.Split('&');
-        for (int i = 0; i < pairs.Length; i++)
-        {
-            int eq = pairs[i].IndexOf('=');
-            if (eq <= 0) continue;
-            if (string.Equals(pairs[i].Substring(0, eq), key, StringComparison.OrdinalIgnoreCase))
-                return Uri.UnescapeDataString(pairs[i].Substring(eq + 1)).Trim();
-        }
-        return "";
     }
 
     static byte[] PackCustomTheme(string themeId)

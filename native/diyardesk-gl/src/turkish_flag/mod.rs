@@ -912,6 +912,9 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn gpu_render_turkish_flag_pngs() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         use crate::gl::WglContext;
         use crate::renderer::Renderer;
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleA;

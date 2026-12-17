@@ -4,17 +4,26 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Cloud-free local Wi-Fi (LAN) companion client.
- * Connects strictly to user-entered RFC1918 private LAN addresses with a 4-digit PIN.
+ * Connects strictly to user-entered RFC1918 private LAN addresses using
+ * challenge-response + HMAC-SHA256 authenticated sessions (protocol v2).
  */
 object LanSyncClient {
 
     data class PairingTarget(val host: String, val port: Int, val pin: String)
+    data class LanSession(val sessionId: String, val sessionKey: ByteArray)
 
     private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
-    private val PIN_REGEX = Regex("^\\d{4}$")
+    private val PIN_REGEX = Regex("^\\d{4,8}$")
+    private val rng = SecureRandom()
+    private val sessionCache = ConcurrentHashMap<String, LanSession>()
 
     /** Returns true only for RFC1918 private LAN IPv4 addresses (or loopback for local tests). */
     fun isPrivateLanHost(host: String): Boolean {
@@ -62,25 +71,162 @@ object LanSyncClient {
         return PairingTarget(host, port, pin)
     }
 
-    fun fetchPairInfo(target: PairingTarget): JSONObject {
-        require(isPrivateLanHost(target.host)) { "Only private LAN IP addresses are allowed" }
-        val url = URL("http://${target.host}:${target.port}/pair/info")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
+    internal fun toHex(bytes: ByteArray): String {
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) {
+            val v = b.toInt() and 0xff
+            sb.append(Character.forDigit(v ushr 4, 16))
+            sb.append(Character.forDigit(v and 0x0f, 16))
+        }
+        return sb.toString()
+    }
+
+    internal fun sha256Hex(data: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        return toHex(md.digest(data))
+    }
+
+    internal fun hmacSha256Bytes(key: ByteArray, message: ByteArray): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        return mac.doFinal(message)
+    }
+
+    internal fun hmacSha256Hex(key: ByteArray, message: ByteArray): String {
+        return toHex(hmacSha256Bytes(key, message))
+    }
+
+    internal fun computeAuthProof(pin: String, nonce: String, clientNonce: String): String {
+        val pinKey = "diyardesk-lan-v2:$pin".toByteArray(Charsets.UTF_8)
+        return hmacSha256Hex(pinKey, "$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+    }
+
+    internal fun deriveSessionKey(pin: String, nonce: String, clientNonce: String): ByteArray {
+        val pinKey = "diyardesk-lan-v2:$pin".toByteArray(Charsets.UTF_8)
+        return hmacSha256Bytes(pinKey, "session:$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+    }
+
+    internal fun signRequest(
+        method: String,
+        path: String,
+        timestampSec: Long,
+        reqNonce: String,
+        bodyBytes: ByteArray,
+        sessionKey: ByteArray
+    ): String {
+        val bodyHash = sha256Hex(bodyBytes)
+        val canonical = "$method\n$path\n$timestampSec\n$reqNonce\n$bodyHash".toByteArray(Charsets.UTF_8)
+        return hmacSha256Hex(sessionKey, canonical)
+    }
+
+    private fun randomHex(byteCount: Int): String {
+        val buf = ByteArray(byteCount)
+        rng.nextBytes(buf)
+        return toHex(buf)
+    }
+
+    private fun cacheKey(target: PairingTarget): String = "${target.host}:${target.port}:${target.pin}"
+
+    private fun authenticate(target: PairingTarget, forceRefresh: Boolean = false): LanSession {
+        val key = cacheKey(target)
+        if (!forceRefresh) {
+            sessionCache[key]?.let { return it }
+        }
+        val chalUrl = URL("http://${target.host}:${target.port}/pair/challenge")
+        val chalConn = (chalUrl.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 4000
             readTimeout = 8000
-            setRequestProperty("X-Diyar-Pin", target.pin)
         }
-        try {
-            val code = conn.responseCode
+        val serverNonce = try {
+            val code = chalConn.responseCode
+            if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
+            if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
+            val body = chalConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            JSONObject(body).getString("nonce")
+        } finally {
+            chalConn.disconnect()
+        }
+
+        val clientNonce = randomHex(16)
+        val proof = computeAuthProof(target.pin, serverNonce, clientNonce)
+        val authBytes = JSONObject().apply {
+            put("nonce", serverNonce)
+            put("clientNonce", clientNonce)
+            put("proof", proof)
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        val authUrl = URL("http://${target.host}:${target.port}/pair/auth")
+        val authConn = (authUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 4000
+            readTimeout = 8000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setFixedLengthStreamingMode(authBytes.size)
+        }
+        val sessionId = try {
+            authConn.outputStream.use { it.write(authBytes) }
+            val code = authConn.responseCode
             if (code == 403) throw SecurityException("Invalid pairing PIN")
             if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
             if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return JSONObject(body)
+            val body = authConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            JSONObject(body).getString("sessionId")
         } finally {
-            conn.disconnect()
+            authConn.disconnect()
         }
+
+        val sessionKey = deriveSessionKey(target.pin, serverNonce, clientNonce)
+        val session = LanSession(sessionId, sessionKey)
+        sessionCache[key] = session
+        return session
+    }
+
+    private fun applySignedHeaders(
+        conn: HttpURLConnection,
+        method: String,
+        path: String,
+        bodyBytes: ByteArray,
+        session: LanSession
+    ) {
+        val ts = System.currentTimeMillis() / 1000L
+        val reqNonce = randomHex(16)
+        val sig = signRequest(method, path, ts, reqNonce, bodyBytes, session.sessionKey)
+        conn.setRequestProperty("X-Diyar-Session", session.sessionId)
+        conn.setRequestProperty("X-Diyar-Ts", ts.toString())
+        conn.setRequestProperty("X-Diyar-ReqNonce", reqNonce)
+        conn.setRequestProperty("X-Diyar-Sig", sig)
+    }
+
+    fun fetchPairInfo(target: PairingTarget): JSONObject {
+        require(isPrivateLanHost(target.host)) { "Only private LAN IP addresses are allowed" }
+        val path = "/pair/info"
+        for (attempt in 0..1) {
+            val session = authenticate(target, forceRefresh = attempt > 0)
+            val url = URL("http://${target.host}:${target.port}$path")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 4000
+                readTimeout = 8000
+                applySignedHeaders(this, "GET", path, ByteArray(0), session)
+            }
+            try {
+                val code = conn.responseCode
+                if (code == 403 && attempt == 0) {
+                    sessionCache.remove(cacheKey(target))
+                    continue
+                }
+                if (code == 403) throw SecurityException("Invalid pairing PIN")
+                if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
+                if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                return JSONObject(body)
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw SecurityException("Invalid pairing PIN")
     }
 
     fun downloadCustomTheme(
@@ -92,23 +238,33 @@ object LanSyncClient {
         require(themeId.startsWith("custom-") && !themeId.contains('/') && !themeId.contains("..")) {
             "Invalid custom theme id"
         }
-        val url = URL("http://${target.host}:${target.port}/pair/theme/$themeId.deskland")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 4000
-            readTimeout = 30000
-            setRequestProperty("X-Diyar-Pin", target.pin)
-        }
-        try {
-            val code = conn.responseCode
-            if (code == 403) throw SecurityException("Invalid pairing PIN")
-            if (code != 200) throw IllegalStateException("Theme download failed (HTTP $code)")
-            return conn.inputStream.use { stream ->
-                importer.importStream(stream, "$themeId.deskland")
+        val path = "/pair/theme/$themeId.deskland"
+        for (attempt in 0..1) {
+            val session = authenticate(target, forceRefresh = attempt > 0)
+            val url = URL("http://${target.host}:${target.port}$path")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 4000
+                readTimeout = 30000
+                applySignedHeaders(this, "GET", path, ByteArray(0), session)
             }
-        } finally {
-            conn.disconnect()
+            try {
+                val code = conn.responseCode
+                if (code == 403 && attempt == 0) {
+                    sessionCache.remove(cacheKey(target))
+                    continue
+                }
+                if (code == 403) throw SecurityException("Invalid pairing PIN")
+                if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
+                if (code != 200) throw IllegalStateException("Theme download failed (HTTP $code)")
+                return conn.inputStream.use { stream ->
+                    importer.importStream(stream, "$themeId.deskland")
+                }
+            } finally {
+                conn.disconnect()
+            }
         }
+        throw SecurityException("Invalid pairing PIN")
     }
 
     fun pushHandoff(
@@ -125,26 +281,35 @@ object LanSyncClient {
         }
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
         require(bytes.size <= 262_144) { "Handoff payload too large" }
-        val url = URL("http://${target.host}:${target.port}/pair/handoff")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 4000
-            readTimeout = 8000
-            setRequestProperty("X-Diyar-Pin", target.pin)
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setFixedLengthStreamingMode(bytes.size)
+        val path = "/pair/handoff"
+        for (attempt in 0..1) {
+            val session = authenticate(target, forceRefresh = attempt > 0)
+            val url = URL("http://${target.host}:${target.port}$path")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 4000
+                readTimeout = 8000
+                applySignedHeaders(this, "POST", path, bytes, session)
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setFixedLengthStreamingMode(bytes.size)
+            }
+            try {
+                conn.outputStream.use { it.write(bytes) }
+                val code = conn.responseCode
+                if (code == 403 && attempt == 0) {
+                    sessionCache.remove(cacheKey(target))
+                    continue
+                }
+                if (code == 403) throw SecurityException("Invalid pairing PIN")
+                if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
+                if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                return JSONObject(body)
+            } finally {
+                conn.disconnect()
+            }
         }
-        try {
-            conn.outputStream.use { it.write(bytes) }
-            val code = conn.responseCode
-            if (code == 403) throw SecurityException("Invalid pairing PIN")
-            if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
-            if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return JSONObject(body)
-        } finally {
-            conn.disconnect()
-        }
+        throw SecurityException("Invalid pairing PIN")
     }
 }

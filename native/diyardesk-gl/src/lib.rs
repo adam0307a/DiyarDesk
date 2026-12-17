@@ -38,6 +38,7 @@ mod state;
 mod strike;
 mod studio_glass;
 mod text;
+mod theme_registry;
 mod themes;
 mod thinking_orbs;
 mod transition;
@@ -53,15 +54,15 @@ use gl::EglHeadlessContext;
 use gl::WglContext;
 use renderer::Renderer;
 use state::AppState;
+use std::collections::VecDeque;
 use std::ffi::{c_char, c_void, CStr};
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 #[cfg(target_os = "windows")]
-use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 #[cfg(target_os = "windows")]
 use std::thread::{self, JoinHandle};
-#[cfg(target_os = "windows")]
 use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::HWND;
@@ -170,9 +171,122 @@ pub unsafe extern "C" fn ddgl_is_native_theme(theme_id: *const c_char) -> i32 {
     }
 }
 
+const ENGINE_CMD_QUEUE_CAP: usize = 512;
+const ENGINE_OUTBOX_CAP: usize = 128;
+
+pub(crate) enum EngineCommand {
+    Resize {
+        width: i32,
+        height: i32,
+        dpi_scale: f32,
+    },
+    SetPaused(bool),
+    SetLowMode(bool),
+    PostJson(String),
+    Mouse {
+        kind: i32,
+        css_x: f32,
+        css_y: f32,
+    },
+    Key {
+        kind: i32,
+        vk: i32,
+        text: String,
+    },
+    Shutdown,
+}
+
+pub(crate) fn target_frame_duration(paused: bool, low_mode: bool, transitioning: bool) -> Duration {
+    if paused {
+        Duration::from_millis(120)
+    } else if transitioning {
+        Duration::from_millis(16)
+    } else if low_mode {
+        Duration::from_millis(66)
+    } else {
+        Duration::from_millis(33)
+    }
+}
+
+pub(crate) fn advance_frame_deadline(
+    prev_deadline: Instant,
+    frame_start: Instant,
+    now: Instant,
+    interval: Duration,
+) -> Instant {
+    let cand = prev_deadline + interval;
+    if cand > now {
+        cand
+    } else {
+        let from_start = frame_start + interval;
+        if from_start > now {
+            from_start
+        } else {
+            now
+        }
+    }
+}
+
+pub(crate) fn apply_engine_command(st: &mut AppState, cmd: EngineCommand) -> bool {
+    match cmd {
+        EngineCommand::Resize {
+            width,
+            height,
+            dpi_scale,
+        } => {
+            st.width_px = width.max(64);
+            st.height_px = height.max(64);
+            st.dpi_scale = dpi_scale.max(0.5);
+            st.recompute_layout();
+            true
+        }
+        EngineCommand::SetPaused(p) => {
+            let waking = st.paused && !p;
+            st.paused = p;
+            waking
+        }
+        EngineCommand::SetLowMode(low) => {
+            apply_low_mode_to_state(st, low);
+            false
+        }
+        EngineCommand::PostJson(text) => {
+            st.handle_json(&text);
+            false
+        }
+        EngineCommand::Mouse { kind, css_x, css_y } => {
+            st.handle_mouse(kind, css_x, css_y);
+            kind == 1 || kind == 2
+        }
+        EngineCommand::Key { kind, vk, text } => {
+            st.handle_key(kind, vk, &text);
+            true
+        }
+        EngineCommand::Shutdown => false,
+    }
+}
+
+pub(crate) fn drain_state_outbox(st: &mut AppState, shared: &Mutex<VecDeque<String>>) {
+    if st.outbox.is_empty() {
+        return;
+    }
+    let Ok(mut q) = shared.lock() else {
+        return;
+    };
+    while let Some(ev) = st.outbox.pop_front() {
+        if ev.contains("\"t\":\"moveIcons\"") {
+            q.retain(|m| !m.contains("\"t\":\"moveIcons\""));
+        }
+        while q.len() >= ENGINE_OUTBOX_CAP {
+            q.pop_front();
+        }
+        q.push_back(ev);
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub struct GlEngine {
-    state: Arc<Mutex<AppState>>,
+    cmd_tx: SyncSender<EngineCommand>,
+    outbox: Arc<Mutex<VecDeque<String>>>,
     stop_flag: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
 }
@@ -188,11 +302,12 @@ pub unsafe extern "C" fn ddgl_create(
     if hwnd == 0 {
         return std::ptr::null_mut();
     }
-    let state = Arc::new(Mutex::new(AppState::new(width, height, dpi_scale)));
+    let (cmd_tx, cmd_rx) = mpsc::sync_channel::<EngineCommand>(ENGINE_CMD_QUEUE_CAP);
+    let outbox = Arc::new(Mutex::new(VecDeque::new()));
     let stop_flag = Arc::new(AtomicBool::new(false));
 
-    let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(), String>>();
-    let st_bg = Arc::clone(&state);
+    let (init_tx, init_rx) = mpsc::channel::<Result<(), String>>();
+    let outbox_bg = Arc::clone(&outbox);
     let stop_bg = Arc::clone(&stop_flag);
 
     let worker = thread::spawn(move || {
@@ -218,31 +333,84 @@ pub unsafe extern "C" fn ddgl_create(
                 return;
             }
         };
+        let mut state = AppState::new(width, height, dpi_scale);
 
         let _ = init_tx.send(Ok(()));
 
-        let mut last = Instant::now();
+        let mut last_step = Instant::now();
+        let mut next_frame = Instant::now();
         while !stop_bg.load(Ordering::Relaxed) {
-            let (paused, low_mode, transitioning) = {
-                if let Ok(mut guard) = st_bg.lock() {
-                    let now = Instant::now();
-                    let dt = now.duration_since(last).as_secs_f32().min(0.08);
-                    last = now;
-                    if !guard.paused {
-                        guard.step(dt);
-                        if ctx.make_current() {
-                            renderer.render(&gl, &mut guard);
-                            ctx.swap();
+            loop {
+                if stop_bg.load(Ordering::Relaxed) {
+                    break;
+                }
+                let now = Instant::now();
+                if now >= next_frame {
+                    break;
+                }
+                let wait = next_frame.saturating_duration_since(now);
+                match cmd_rx.recv_timeout(wait) {
+                    Ok(EngineCommand::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
+                        stop_bg.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    Ok(cmd) => {
+                        let mut wake = apply_engine_command(&mut state, cmd);
+                        while let Ok(more) = cmd_rx.try_recv() {
+                            if matches!(more, EngineCommand::Shutdown) {
+                                stop_bg.store(true, Ordering::Relaxed);
+                                break;
+                            }
+                            if apply_engine_command(&mut state, more) {
+                                wake = true;
+                            }
+                        }
+                        drain_state_outbox(&mut state, &outbox_bg);
+                        if stop_bg.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        if wake && !state.paused {
+                            next_frame = Instant::now();
+                            break;
                         }
                     }
-                    (guard.paused, guard.low_mode, guard.transition_active)
-                } else {
-                    (true, true, false)
+                    Err(RecvTimeoutError::Timeout) => break,
                 }
-            };
+            }
 
-            let sleep_ms = if paused { 120 } else if transitioning { 14 } else if low_mode { 62 } else { 28 };
-            thread::sleep(Duration::from_millis(sleep_ms));
+            if stop_bg.load(Ordering::Relaxed) {
+                break;
+            }
+
+            while let Ok(cmd) = cmd_rx.try_recv() {
+                if matches!(cmd, EngineCommand::Shutdown) {
+                    stop_bg.store(true, Ordering::Relaxed);
+                    break;
+                }
+                apply_engine_command(&mut state, cmd);
+            }
+            if stop_bg.load(Ordering::Relaxed) {
+                break;
+            }
+
+            let frame_start = Instant::now();
+            let dt = frame_start.duration_since(last_step).as_secs_f32().min(0.08);
+            last_step = frame_start;
+            if !state.paused {
+                state.step(dt);
+                if ctx.make_current() {
+                    renderer.render(&gl, &mut state);
+                    ctx.swap();
+                }
+            }
+            drain_state_outbox(&mut state, &outbox_bg);
+
+            let interval = target_frame_duration(
+                state.paused,
+                state.low_mode,
+                state.transition_active,
+            );
+            next_frame = advance_frame_deadline(next_frame, frame_start, Instant::now(), interval);
         }
 
         if ctx.make_current() {
@@ -252,7 +420,8 @@ pub unsafe extern "C" fn ddgl_create(
 
     match init_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(Ok(())) => Box::into_raw(Box::new(GlEngine {
-            state,
+            cmd_tx,
+            outbox,
             stop_flag,
             worker: Some(worker),
         })),
@@ -271,7 +440,8 @@ pub unsafe extern "C" fn ddgl_destroy(engine: *mut GlEngine) {
         return;
     }
     let mut eng = Box::from_raw(engine);
-    eng.stop_flag.store(true, Ordering::Relaxed);
+    eng.stop_flag.store(true, Ordering::Release);
+    let _ = eng.cmd_tx.try_send(EngineCommand::Shutdown);
     if let Some(h) = eng.worker.take() {
         let _ = h.join();
     }
@@ -282,12 +452,7 @@ pub unsafe extern "C" fn ddgl_destroy(engine: *mut GlEngine) {
 pub unsafe extern "C" fn ddgl_resize(engine: *mut GlEngine, width: i32, height: i32, dpi_scale: f32) {
     if engine.is_null() { return; }
     let eng = &*engine;
-    if let Ok(mut st) = eng.state.lock() {
-        st.width_px = width.max(64);
-        st.height_px = height.max(64);
-        st.dpi_scale = dpi_scale.max(0.5);
-        st.recompute_layout();
-    }
+    let _ = eng.cmd_tx.try_send(EngineCommand::Resize { width, height, dpi_scale });
 }
 
 #[cfg(target_os = "windows")]
@@ -295,9 +460,7 @@ pub unsafe extern "C" fn ddgl_resize(engine: *mut GlEngine, width: i32, height: 
 pub unsafe extern "C" fn ddgl_set_paused(engine: *mut GlEngine, paused: i32) {
     if engine.is_null() { return; }
     let eng = &*engine;
-    if let Ok(mut st) = eng.state.lock() {
-        st.paused = paused != 0;
-    }
+    let _ = eng.cmd_tx.try_send(EngineCommand::SetPaused(paused != 0));
 }
 
 #[cfg(target_os = "windows")]
@@ -305,9 +468,7 @@ pub unsafe extern "C" fn ddgl_set_paused(engine: *mut GlEngine, paused: i32) {
 pub unsafe extern "C" fn ddgl_set_low_mode(engine: *mut GlEngine, low: i32) {
     if engine.is_null() { return; }
     let eng = &*engine;
-    if let Ok(mut st) = eng.state.lock() {
-        apply_low_mode_to_state(&mut st, low != 0);
-    }
+    let _ = eng.cmd_tx.try_send(EngineCommand::SetLowMode(low != 0));
 }
 
 #[cfg(target_os = "windows")]
@@ -316,9 +477,7 @@ pub unsafe extern "C" fn ddgl_post_json(engine: *mut GlEngine, utf8_ptr: *const 
     if engine.is_null() || utf8_ptr.is_null() { return; }
     let Ok(text) = CStr::from_ptr(utf8_ptr).to_str() else { return };
     let eng = &*engine;
-    if let Ok(mut st) = eng.state.lock() {
-        st.handle_json(text);
-    }
+    let _ = eng.cmd_tx.try_send(EngineCommand::PostJson(text.to_string()));
 }
 
 #[cfg(target_os = "windows")]
@@ -326,10 +485,11 @@ pub unsafe extern "C" fn ddgl_post_json(engine: *mut GlEngine, utf8_ptr: *const 
 pub unsafe extern "C" fn ddgl_mouse(engine: *mut GlEngine, kind: i32, css_x: f32, css_y: f32) -> i32 {
     if engine.is_null() { return 0; }
     let eng = &*engine;
-    if let Ok(mut st) = eng.state.lock() {
-        return if st.handle_mouse(kind, css_x, css_y) { 1 } else { 0 };
+    if eng.cmd_tx.try_send(EngineCommand::Mouse { kind, css_x, css_y }).is_ok() {
+        1
+    } else {
+        0
     }
-    0
 }
 
 #[cfg(target_os = "windows")]
@@ -342,9 +502,11 @@ pub unsafe extern "C" fn ddgl_key(engine: *mut GlEngine, kind: i32, vk: i32, utf
         CStr::from_ptr(utf8_ptr).to_str().unwrap_or("")
     };
     let eng = &*engine;
-    if let Ok(mut st) = eng.state.lock() {
-        st.handle_key(kind, vk, text);
-    }
+    let _ = eng.cmd_tx.try_send(EngineCommand::Key {
+        kind,
+        vk,
+        text: text.to_string(),
+    });
 }
 
 #[cfg(target_os = "windows")]
@@ -357,8 +519,8 @@ pub unsafe extern "C" fn ddgl_poll_event(
     if engine.is_null() || buf.is_null() || buf_len <= 1 { return 0; }
     let eng = &*engine;
     let msg = {
-        let Ok(mut st) = eng.state.lock() else { return 0 };
-        st.outbox.pop_front()
+        let Ok(mut q) = eng.outbox.lock() else { return 0 };
+        q.pop_front()
     };
     let Some(s) = msg else { return 0 };
     let bytes = s.as_bytes();
@@ -1028,6 +1190,117 @@ pub unsafe extern "C" fn ddgl_headless_render_png(
     }
 }
 
+#[cfg(test)]
+pub(crate) fn skip_gpu_tests_in_headless_ci() -> bool {
+    std::env::var_os("DDGL_NO_GPU").is_some()
+}
+
+#[cfg(test)]
+mod engine_loop_tests {
+    use super::*;
+
+    #[test]
+    fn target_frame_duration_profiles() {
+        assert_eq!(target_frame_duration(false, false, false), Duration::from_millis(33));
+        assert_eq!(target_frame_duration(false, true, true), Duration::from_millis(16));
+        assert_eq!(target_frame_duration(false, true, false), Duration::from_millis(66));
+        assert_eq!(target_frame_duration(true, false, true), Duration::from_millis(120));
+    }
+
+    #[test]
+    fn advance_frame_deadline_avoids_drift_and_catchup_spiral() {
+        let interval = Duration::from_millis(33);
+        let t0 = Instant::now();
+        let frame_start = t0 + Duration::from_millis(1);
+        let early_now = frame_start + Duration::from_millis(4);
+        assert_eq!(
+            advance_frame_deadline(t0, frame_start, early_now, interval),
+            t0 + interval
+        );
+
+        let late_start = t0 + Duration::from_millis(120);
+        let late_now = late_start + Duration::from_millis(5);
+        assert_eq!(
+            advance_frame_deadline(t0, late_start, late_now, interval),
+            late_start + interval
+        );
+    }
+
+    #[test]
+    fn apply_engine_command_handles_lifecycle_and_wake_flags() {
+        let mut st = AppState::new(800, 600, 1.0);
+        assert!(apply_engine_command(
+            &mut st,
+            EngineCommand::Resize {
+                width: 1920,
+                height: 1080,
+                dpi_scale: 1.5,
+            }
+        ));
+        assert_eq!(st.width_px, 1920);
+        assert_eq!(st.height_px, 1080);
+        assert!((st.dpi_scale - 1.5).abs() < 1e-5);
+
+        assert!(!apply_engine_command(&mut st, EngineCommand::SetPaused(true)));
+        assert!(st.paused);
+        assert!(apply_engine_command(&mut st, EngineCommand::SetPaused(false)));
+        assert!(!st.paused);
+
+        assert!(!apply_engine_command(&mut st, EngineCommand::SetLowMode(true)));
+        assert!(st.low_mode);
+
+        assert!(!apply_engine_command(
+            &mut st,
+            EngineCommand::PostJson(r#"{"t":"theme","id":"istanbul"}"#.to_string())
+        ));
+        assert_eq!(st.theme_id, "istanbul");
+
+        assert!(apply_engine_command(
+            &mut st,
+            EngineCommand::Mouse {
+                kind: 1,
+                css_x: 100.0,
+                css_y: 120.0,
+            }
+        ));
+        assert!(apply_engine_command(
+            &mut st,
+            EngineCommand::Key {
+                kind: 0,
+                vk: 0,
+                text: "a".to_string(),
+            }
+        ));
+    }
+
+    #[test]
+    fn drain_state_outbox_coalesces_move_icons_and_caps_queue() {
+        let mut st = AppState::new(800, 600, 1.0);
+        st.outbox.clear();
+        let shared = Mutex::new(VecDeque::new());
+
+        st.outbox.push_back(r#"{"t":"moveIcons","icons":[]}"#.to_string());
+        st.outbox.push_back(r#"{"t":"uiRect","r":[0,0,10,10]}"#.to_string());
+        st.outbox.push_back(r#"{"t":"moveIcons","icons":[{"index":0}]}"#.to_string());
+        drain_state_outbox(&mut st, &shared);
+
+        assert!(st.outbox.is_empty());
+        {
+            let q = shared.lock().unwrap();
+            assert_eq!(q.len(), 2);
+            assert_eq!(q[0], r#"{"t":"uiRect","r":[0,0,10,10]}"#);
+            assert_eq!(q[1], r#"{"t":"moveIcons","icons":[{"index":0}]}"#);
+        }
+
+        for i in 0..(ENGINE_OUTBOX_CAP + 15) {
+            st.outbox.push_back(format!(r#"{{"t":"ev","i":{i}}}"#));
+        }
+        drain_state_outbox(&mut st, &shared);
+        let q = shared.lock().unwrap();
+        assert_eq!(q.len(), ENGINE_OUTBOX_CAP);
+    }
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
@@ -1051,6 +1324,9 @@ mod tests {
 
     #[test]
     fn verify_all_25_glsl_shaders_compile_on_gpu() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         unsafe {
             let hinst = GetModuleHandleA(std::ptr::null());
             let cls = b"DiyarGlShaderTest\0";
@@ -2277,6 +2553,9 @@ mod tests {
 
     #[test]
     fn dump_liquidglass_frame() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         let out = std::env::var("DDGL_DUMP").ok();
         unsafe {
             let hinst = GetModuleHandleA(std::ptr::null());
@@ -2370,6 +2649,9 @@ mod tests {
 
     #[test]
     fn dump_studio_glass_frame() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         let out = std::env::var("DDGL_DUMP").ok();
         unsafe {
             let hinst = GetModuleHandleA(std::ptr::null());
@@ -2432,6 +2714,9 @@ mod tests {
 
     #[test]
     fn dump_zen_frame() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         let out = std::env::var("DDGL_DUMP").ok();
         unsafe {
             let hinst = GetModuleHandleA(std::ptr::null());
@@ -2640,6 +2925,9 @@ mod tests {
 
     #[test]
     fn test_swww_transitions_gpu() {
+        if crate::skip_gpu_tests_in_headless_ci() {
+            return;
+        }
         unsafe {
             let hinst = GetModuleHandleA(std::ptr::null());
             let cls = b"DiyarGlTransitionTest\0";
