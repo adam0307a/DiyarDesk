@@ -229,7 +229,7 @@
     "welcomeStyleIcons": "アイコン多め",
     "welcomeStyleClean": "すっきり / ウィジェット",
     "welcomeStepPriority": "重視する点",
-    "welcomePrioLight": "超軽量 (<50 MB)",
+    "welcomePrioLight": "軽量・高速",
     "welcomePrio3d": "3D & ビジュアル",
     "welcomePrioPhysics": "ライブ物理",
     "welcomeRecommended": "あなたへのおすすめ",
@@ -338,7 +338,10 @@
     "errSettings": "設定ウィンドウを開けませんでした: {msg}",
     "errNoPage": "ページが見つかりません: {path}",
     "errNoDesktop": "デスクトップウィンドウが見つからないため、壁紙を接続できません。",
-    "errStart": "起動できませんでした: {msg}"
+    "errStart": "起動できませんでした: {msg}",
+    "nativePluginNoteSource": "このパッケージは Cargo でネイティブコード (.dll) をコンパイルして実行します。",
+    "nativePluginNoteBinary": "このパッケージにはネイティブ実行コード (.dll) が含まれています。",
+    "nativePluginPrompt": "「{name}」をネイティブ Rust + OpenGL 3.3 プラグインとしてインポートしますか？\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -851,7 +854,7 @@
         },
         "heroes": {
           "label": "リフトのチャンピオン",
-          "hint": "石の聖域と川岸の間を歩くちびキャラのチャンピオンとポロ。0 で非表示",
+          "hint": "石の聖域と川岸の間を歩くちびキャラの守護者と角のある雪の精霊。0 で非表示",
           "unit": ""
         },
         "turrets": {

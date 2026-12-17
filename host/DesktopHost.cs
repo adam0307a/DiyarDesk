@@ -2136,9 +2136,9 @@ class HostContext : ApplicationContext
         if (scan.RequiresNativeTrust)
         {
             string kindNote = scan.HasRustSource && !scan.HasPrebuiltBinary
-                ? "Bu paket Cargo ile yerel kod (.dll) derleyip çalıştıracaktır."
-                : "Bu paket yerel çalıştırılabilir kod (.dll) içermektedir.";
-            string prompt = "\"" + scan.Name + "\" yerel Rust + OpenGL 3.3 eklentisi olarak içe aktarılsın mı?\n\n" + kindNote;
+                ? I18n.T("nativePluginNoteSource")
+                : I18n.T("nativePluginNoteBinary");
+            string prompt = I18n.T("nativePluginPrompt", "name", scan.Name, "note", kindNote);
             DialogResult ans = MessageBox.Show(owner, prompt, "DiyarDesk", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (ans == DialogResult.Yes)
             {

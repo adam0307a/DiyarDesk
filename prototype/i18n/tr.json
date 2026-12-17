@@ -234,7 +234,7 @@
     "welcomeStyleIcons": "Bol simgeli",
     "welcomeStyleClean": "Temiz / Widget’lı",
     "welcomeStepPriority": "Öncelik",
-    "welcomePrioLight": "Ultra hafif (<50 MB)",
+    "welcomePrioLight": "Hafif ve Hızlı",
     "welcomePrio3d": "3B & Görsel",
     "welcomePrioPhysics": "Canlı Fizik",
     "welcomeRecommended": "Sana özel öneriler",
@@ -338,7 +338,10 @@
     "errSettings": "Ayarlar penceresi açılamadı: {msg}",
     "errNoPage": "Sayfa bulunamadı: {path}",
     "errNoDesktop": "Masaüstü penceresi bulunamadığı için duvar kağıdı bağlanamıyor.",
-    "errStart": "Başlatılamadı: {msg}"
+    "errStart": "Başlatılamadı: {msg}",
+    "nativePluginNoteSource": "Bu paket Cargo ile yerel kod (.dll) derleyip çalıştıracaktır.",
+    "nativePluginNoteBinary": "Bu paket yerel çalıştırılabilir kod (.dll) içermektedir.",
+    "nativePluginPrompt": "\"{name}\" yerel Rust + OpenGL 3.3 eklentisi olarak içe aktarılsın mı?\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -1008,7 +1011,7 @@
         },
         "heroes": {
           "label": "Vadi şampiyonları",
-          "hint": "Taş sunaklar ile nehir kıyısında dolaşan sevimli şampiyonlar ve Poro; gizlemek için 0 yapın",
+          "hint": "Taş sunaklar ile nehir kıyısında dolaşan sevimli koruyucular ve boynuzlu kar ruhu; gizlemek için 0 yapın",
           "unit": ""
         },
         "turrets": {

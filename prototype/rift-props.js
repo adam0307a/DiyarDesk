@@ -338,7 +338,7 @@ function riftPaintHeroCell(ctx, ox, oy, kind) {
   const cx = 64, by = 108;
 
   if (kind === 0) {
-    // Col 3: Wind Ronin (Yasuo-inspired) - ponytail, blue sash, katana + gale arc
+    // Col 3: Wind Ronin - ponytail, blue sash, katana + gale arc
     riftPaintHeroBase(ctx, cx, by, '90, 225, 220');
 
     // Swirling wind arc behind
@@ -412,7 +412,7 @@ function riftPaintHeroCell(ctx, ox, oy, kind) {
     ctx.closePath();
     ctx.fill();
   } else if (kind === 1) {
-    // Col 4: Nine-Tail Fox Mage (Ahri-inspired) - fluffy tails, fox ears, cyan Spirit Orb
+    // Col 4: Nine-Tail Fox Mage - fluffy tails, fox ears, cyan Spirit Orb
     riftPaintHeroBase(ctx, cx, by, '72, 238, 255');
 
     // Lush fan of fluffy tails
@@ -498,7 +498,7 @@ function riftPaintHeroCell(ctx, ox, oy, kind) {
     ctx.arc(cx + 25, by - 26, 15, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === 2) {
-    // Col 5: Frost Archer (Ashe-inspired) - sapphire cape, white hair, glowing frost bow
+    // Col 5: Frost Archer - sapphire cape, white hair, glowing frost bow
     riftPaintHeroBase(ctx, cx, by, '110, 215, 255');
 
     // Deep royal-blue cloak
@@ -563,7 +563,7 @@ function riftPaintHeroCell(ctx, ox, oy, kind) {
     ctx.lineTo(cx + 18, by - 11);
     ctx.stroke();
   } else if (kind === 3) {
-    // Col 6: Starlight Mage (Lux-inspired) - blonde hair, Demacian ivory/gold armor, radiant staff
+    // Col 6: Starlight Mage - blonde hair, ivory/gold armor, radiant staff
     riftPaintHeroBase(ctx, cx, by, '255, 224, 128');
 
     // Azure cape & ivory-gold armor dress
@@ -617,7 +617,7 @@ function riftPaintHeroCell(ctx, ox, oy, kind) {
     ctx.arc(cx + 26, by - 70, 16, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Col 7: Fluffy Rift Poro - iconic cute horned snow puffball with pink tongue
+    // Col 7: Fluffy Snow Sprite - cute horned snow puffball with pink tongue
     riftPaintHeroBase(ctx, cx, by, null);
     const py = by - 26;
 
@@ -659,7 +659,7 @@ function riftPaintHeroCell(ctx, ox, oy, kind) {
     ctx.arc(cx + 8, py - 5.2, 1.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Happy giant pink Poro tongue sticking out!
+    // Happy giant pink tongue sticking out!
     ctx.fillStyle = '#ff7fa3';
     ctx.strokeStyle = '#b54666';
     ctx.lineWidth = 1.6;
@@ -815,7 +815,7 @@ function initRiftAtlas() {
     riftPaintWardCell(ctx, 6 * RIFT_CELL, 0, 0);
     riftPaintWardCell(ctx, 7 * RIFT_CELL, 0, 1);
 
-    // Row 1: 3 arcane wisp sprites (cols 0..2) + 5 LoL-inspired champions & Poro (cols 3..7)
+    // Row 1: 3 arcane wisp sprites (cols 0..2) + 5 rift guardians & snow sprite (cols 3..7)
     for (let i = 0; i < 3; i++) riftPaintWispCell(ctx, i * RIFT_CELL, RIFT_CELL, i);
     for (let i = 0; i < 5; i++) riftPaintHeroCell(ctx, (3 + i) * RIFT_CELL, RIFT_CELL, i);
 
@@ -1102,8 +1102,8 @@ function syncRiftWardsAndWisps(reset) {
     });
   }
 
-  // Roaming Rift champions + Poro (cols 3..7 on row 1)
-  // Order: Fox Mage (4), Wind Ronin (3), Fluffy Poro (7), Frost Archer (5), Starlight Mage (6)
+  // Roaming Rift guardians + snow sprite (cols 3..7 on row 1)
+  // Order: Fox Mage (4), Wind Ronin (3), Snow Sprite (7), Frost Archer (5), Starlight Mage (6)
   const HERO_COLS = [4, 3, 7, 5, 6];
   const wantHeroes = Math.max(0, Math.min(5, Math.round(typeof P.heroes === 'number' ? P.heroes : 5)));
   if (reset || heroes.length > wantHeroes) heroes.length = Math.min(heroes.length, wantHeroes);

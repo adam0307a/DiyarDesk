@@ -77,7 +77,7 @@ This fork (**DiyarDesk**) builds on upstream Deskland Preview (`tools/version.js
 ## 3. Themes & Prototype Rules
 
 ### Built-in Themes (`prototype/themes.json`)
-All 13 built-in themes in this fork have `status: "ready"` and full source code (no locked placeholder themes):
+All 39 built-in themes listed in `prototype/themes.json` (plus the optional Caelestia Shell overlay) have `status: "ready"` and full source code (no locked placeholder themes); notable adaptive examples include:
 - **`meadow`** (`meadow.html`, adaptive): Ink-and-wash meadow, icon-hugging clouds & shadows, animated kite boy and black cat.
 - **`beach`** (`flat.html`, non-adaptive coastline around icons): Animated shoreline, waves, kayaks, seabirds, and coconut palms.
 - **`aurora`** (`aurora.html`, adaptive): Top-down frozen fjord, ice shimmer, glowing aurora reflection, pine islands & lanterns (`aurora-pines.js`).

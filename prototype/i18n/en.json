@@ -234,7 +234,7 @@
     "welcomeStyleIcons": "Many icons",
     "welcomeStyleClean": "Clean / Widgets",
     "welcomeStepPriority": "Priority",
-    "welcomePrioLight": "Ultra-light (<50 MB)",
+    "welcomePrioLight": "Light & Fast",
     "welcomePrio3d": "3D & Visuals",
     "welcomePrioPhysics": "Live Physics",
     "welcomeRecommended": "Recommended for you",
@@ -338,7 +338,10 @@
     "errSettings": "Couldn't open the settings window: {msg}",
     "errNoPage": "Page not found: {path}",
     "errNoDesktop": "Couldn't find the desktop window, so the wallpaper can't be attached.",
-    "errStart": "Couldn't start: {msg}"
+    "errStart": "Couldn't start: {msg}",
+    "nativePluginNoteSource": "This package will compile and run native code (.dll) using Cargo.",
+    "nativePluginNoteBinary": "This package contains native executable code (.dll).",
+    "nativePluginPrompt": "Import \"{name}\" as a native Rust + OpenGL 3.3 plugin?\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -851,7 +854,7 @@
         },
         "heroes": {
           "label": "Rift champions",
-          "hint": "Chibi Rift champions and Poro wandering between stone sanctuaries and riverbanks; set to 0 to hide",
+          "hint": "Chibi Rift guardians and horned snow sprite wandering between stone sanctuaries and riverbanks; set to 0 to hide",
           "unit": ""
         },
         "turrets": {

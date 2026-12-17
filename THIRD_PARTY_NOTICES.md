@@ -75,3 +75,7 @@ The native Rust renderer (`diyardesk_gl.dll`) uses the following open-source cra
 - **Linux (`linux/`):** Uses system-provided Python 3, PyGObject, GTK 3, WebKit2GTK, optional `gtk-layer-shell`, KDE Plasma 6 WebEngine/Kirigami QML APIs, and GNOME Shell JavaScript extension APIs under their respective open-source licenses (LGPL / GPL / MIT).
 - **macOS (`macos/`):** Uses system Apple frameworks (`AppKit`, `WebKit`, `Foundation`).
 - **Android (`android/`):** Uses Kotlin standard library, AndroidX (`core-ktx`, `appcompat`, `webkit` `WebViewAssetLoader`), and Material Components (Apache-2.0).
+
+## Caelestia Shell (Hyprland / Quickshell Design Inspiration)
+
+`host/caelestia/*` is an original C#/WinForms GPL-3.0 desktop overlay implementation created for DiyarDesk, inspired by the visual aesthetic and bar/drawer workflow of Hyprland Quickshell / Caelestia Dots.

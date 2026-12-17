@@ -573,7 +573,7 @@ impl RiftState {
             });
         }
 
-        // Roaming Rift Champions + Fluffy Poro
+        // Roaming Rift Guardians + Fluffy Snow Sprite
         const HERO_COLS: [usize; 5] = [4, 3, 7, 5, 6];
         let want_heroes = self.params.heroes.min(5);
         if reset || self.heroes.len() > want_heroes {
@@ -1480,7 +1480,7 @@ fn paint_hero_cell(cv: &mut RiftCanvas, ox: f64, oy: f64, kind: usize) {
 
     match kind {
         0 => {
-            // Wind Ronin (Yasuo-inspired)
+            // Wind Ronin
             paint_hero_base(cv, cx, by, Some([90.0 / 255.0, 225.0 / 255.0, 220.0 / 255.0]));
             cv.stroke_arc(
                 cx - 2.0,
@@ -1542,7 +1542,7 @@ fn paint_hero_cell(cv: &mut RiftCanvas, ox: f64, oy: f64, kind: usize) {
             );
         }
         1 => {
-            // Nine-Tail Fox Mage (Ahri-inspired)
+            // Nine-Tail Fox Mage
             paint_hero_base(cv, cx, by, Some([72.0 / 255.0, 238.0 / 255.0, 1.0]));
 
             let tails = [
@@ -1621,7 +1621,7 @@ fn paint_hero_cell(cv: &mut RiftCanvas, ox: f64, oy: f64, kind: usize) {
             );
         }
         2 => {
-            // Frost Archer (Ashe-inspired)
+            // Frost Archer
             paint_hero_base(cv, cx, by, Some([110.0 / 255.0, 215.0 / 255.0, 1.0]));
 
             let cloak = [
@@ -1664,7 +1664,7 @@ fn paint_hero_cell(cv: &mut RiftCanvas, ox: f64, oy: f64, kind: usize) {
             );
         }
         3 => {
-            // Starlight Mage (Lux-inspired)
+            // Starlight Mage
             paint_hero_base(cv, cx, by, Some([1.0, 224.0 / 255.0, 128.0 / 255.0]));
 
             let cape = [
@@ -1717,7 +1717,7 @@ fn paint_hero_cell(cv: &mut RiftCanvas, ox: f64, oy: f64, kind: usize) {
             );
         }
         _ => {
-            // Fluffy Rift Poro
+            // Fluffy Snow Sprite
             paint_hero_base(cv, cx, by, None);
             let py = by - 26.0;
 
@@ -1746,7 +1746,7 @@ fn paint_hero_cell(cv: &mut RiftCanvas, ox: f64, oy: f64, kind: usize) {
             cv.fill_ellipse(cx - 9.0, py - 5.2, 1.2, 1.2, 0.0, white);
             cv.fill_ellipse(cx + 8.0, py - 5.2, 1.2, 1.2, 0.0, white);
 
-            // Happy giant pink Poro tongue
+            // Happy giant pink tongue
             cv.fill_ellipse(cx + 1.0, py + 11.0, 7.5, 9.5, 0.08, hex_rgba(0xff7fa3, 1.0));
             cv.stroke_ellipse(cx + 1.0, py + 11.0, 7.5, 9.5, 0.08, 1.6, hex_rgba(0xb54666, 1.0));
             cv.stroke_polyline(
@@ -1869,7 +1869,7 @@ pub fn build_rift_atlas() -> (u32, u32, Vec<u8>) {
     paint_ward_cell(&mut cv, 6.0 * c, 0.0, 0);
     paint_ward_cell(&mut cv, 7.0 * c, 0.0, 1);
 
-    // Row 1: 3 arcane wisps + 5 champions & Poro
+    // Row 1: 3 arcane wisps + 5 guardians & snow sprite
     for i in 0..3 {
         paint_wisp_cell(&mut cv, i as f64 * c, c, i);
     }

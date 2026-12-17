@@ -229,7 +229,7 @@
     "welcomeStyleIcons": "Nombreuses icônes",
     "welcomeStyleClean": "Épuré / Widgets",
     "welcomeStepPriority": "Priorité",
-    "welcomePrioLight": "Ultra-léger (<50 Mo)",
+    "welcomePrioLight": "Léger et rapide",
     "welcomePrio3d": "3D & Visuels",
     "welcomePrioPhysics": "Physique live",
     "welcomeRecommended": "Recommandé pour vous",
@@ -338,7 +338,10 @@
     "errSettings": "Impossible d'ouvrir la fenêtre des paramètres : {msg}",
     "errNoPage": "Page introuvable : {path}",
     "errNoDesktop": "Impossible de trouver la fenêtre du bureau, le fond d'écran ne peut donc pas être attaché.",
-    "errStart": "Impossible de démarrer : {msg}"
+    "errStart": "Impossible de démarrer : {msg}",
+    "nativePluginNoteSource": "Ce pack va compiler et exécuter du code natif (.dll) avec Cargo.",
+    "nativePluginNoteBinary": "Ce pack contient du code exécutable natif (.dll).",
+    "nativePluginPrompt": "Importer « {name} » en tant que plugin natif Rust + OpenGL 3.3 ?\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -851,7 +854,7 @@
         },
         "heroes": {
           "label": "Champions de la Faille",
-          "hint": "Champions chibi de la Faille et Poro errant entre les sanctuaires de pierre et les berges ; 0 pour les masquer",
+          "hint": "Gardiens chibi de la Faille et lutin des neiges à cornes errant entre les sanctuaires et les berges ; 0 pour les masquer",
           "unit": ""
         },
         "turrets": {

@@ -229,7 +229,7 @@
     "welcomeStyleIcons": "Viele Symbole",
     "welcomeStyleClean": "Clean / Widgets",
     "welcomeStepPriority": "Priorität",
-    "welcomePrioLight": "Ultraleicht (<50 MB)",
+    "welcomePrioLight": "Leicht & Schnell",
     "welcomePrio3d": "3D & Optik",
     "welcomePrioPhysics": "Live-Physik",
     "welcomeRecommended": "Für dich empfohlen",
@@ -338,7 +338,10 @@
     "errSettings": "Das Einstellungsfenster konnte nicht geöffnet werden: {msg}",
     "errNoPage": "Seite nicht gefunden: {path}",
     "errNoDesktop": "Das Desktop-Fenster wurde nicht gefunden, daher kann das Hintergrundbild nicht angehängt werden.",
-    "errStart": "Start fehlgeschlagen: {msg}"
+    "errStart": "Start fehlgeschlagen: {msg}",
+    "nativePluginNoteSource": "Dieses Paket kompiliert und startet nativen Code (.dll) mit Cargo.",
+    "nativePluginNoteBinary": "Dieses Paket enthält nativen ausführbaren Code (.dll).",
+    "nativePluginPrompt": "„{name}“ als natives Rust + OpenGL 3.3 Plugin importieren?\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -851,7 +854,7 @@
         },
         "heroes": {
           "label": "Kluft-Champions",
-          "hint": "Chibi-Kluft-Champions und Poro, die zwischen Steinheiligtümern und Flussufern wandern; auf 0 setzen zum Ausblenden",
+          "hint": "Chibi-Kluftwächter und gehörnter Schneegeist zwischen Steinheiligtümern und Flussufern; auf 0 setzen zum Ausblenden",
           "unit": ""
         },
         "turrets": {

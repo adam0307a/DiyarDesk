@@ -229,7 +229,7 @@
     "welcomeStyleIcons": "圖示較多",
     "welcomeStyleClean": "極簡 / 小工具",
     "welcomeStepPriority": "首選體驗",
-    "welcomePrioLight": "超輕量 (<50 MB)",
+    "welcomePrioLight": "輕巧省記憶體",
     "welcomePrio3d": "3D 與光影",
     "welcomePrioPhysics": "即時物理",
     "welcomeRecommended": "為你推薦",
@@ -338,7 +338,10 @@
     "errSettings": "無法開啟設定視窗：{msg}",
     "errNoPage": "找不到頁面：{path}",
     "errNoDesktop": "找不到桌面視窗，因此無法附加桌布。",
-    "errStart": "無法啟動：{msg}"
+    "errStart": "無法啟動：{msg}",
+    "nativePluginNoteSource": "此套件將使用 Cargo 編譯並執行原生程式碼（.dll）。",
+    "nativePluginNoteBinary": "此套件包含原生可執行程式碼（.dll）。",
+    "nativePluginPrompt": "確定要將「{name}」匯入為原生 Rust + OpenGL 3.3 外掛程式嗎？\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -851,7 +854,7 @@
         },
         "heroes": {
           "label": "英雄夥伴",
-          "hint": "在聖壇與河畔漫步巡邏的峽谷英雄與小魄羅數量，設為 0 可隱藏",
+          "hint": "在聖壇與河畔漫步巡邏的峽谷戰士與長角雪靈數量，設為 0 可隱藏",
           "unit": "位"
         },
         "turrets": {

@@ -234,7 +234,7 @@
     "welcomeStyleIcons": "图标较多",
     "welcomeStyleClean": "极简 / 小组件",
     "welcomeStepPriority": "首选体验",
-    "welcomePrioLight": "超轻量 (<50 MB)",
+    "welcomePrioLight": "轻巧省内存",
     "welcomePrio3d": "3D 与光影",
     "welcomePrioPhysics": "实时物理",
     "welcomeRecommended": "为你推荐",
@@ -338,7 +338,10 @@
     "errSettings": "设置窗口启动失败：{msg}",
     "errNoPage": "找不到页面：{path}",
     "errNoDesktop": "没有找到桌面窗口，无法挂载到壁纸层。",
-    "errStart": "启动失败：{msg}"
+    "errStart": "启动失败：{msg}",
+    "nativePluginNoteSource": "此主题包将使用 Cargo 编译并运行本地代码（.dll）。",
+    "nativePluginNoteBinary": "此主题包包含本地可执行代码（.dll）。",
+    "nativePluginPrompt": "确定将“{name}”作为本地 Rust + OpenGL 3.3 插件导入吗？\n\n{note}"
   },
   "themes": {
     "material-impulse": {
@@ -851,7 +854,7 @@
         },
         "heroes": {
           "label": "英雄伙伴",
-          "hint": "在圣坛与河畔漫步巡逻的峡谷英雄与小魄罗数量，设为 0 可隐藏",
+          "hint": "在圣坛与河畔漫步巡逻的峡谷战士与长角雪灵数量，设为 0 可隐藏",
           "unit": "位"
         },
         "turrets": {
