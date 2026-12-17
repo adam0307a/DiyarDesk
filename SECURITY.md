@@ -6,8 +6,8 @@ DiyarDesk is maintained as a community fork of Deskland Preview (GPL-3.0). Secur
 
 | Version | Supported |
 | --- | --- |
-| `0.5.x` | Yes |
-| `< 0.5.0` | No |
+| `0.6.x` | Yes |
+| `< 0.6.0` | No |
 
 ## Reporting a Vulnerability
 

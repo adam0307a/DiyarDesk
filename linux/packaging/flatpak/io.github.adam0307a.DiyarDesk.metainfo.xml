@@ -60,6 +60,18 @@
   </screenshots>
 
   <releases>
+    <release version="0.6.0" date="2026-12-17">
+      <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.6.0</url>
+      <description>
+        <ul>
+          <li>Enabled the native Rust + OpenGL 3.3 wallpaper engine by default on Windows and Linux (matching macOS and Android), with seamless WebView2/WebKitGTK fallback when unavailable</li>
+          <li>Completed the ThemeRegistry and ThemeRenderer architecture across all 34 canonical built-in native renderers (39 theme IDs), moved AppState exclusively onto the render thread with deadline-based frame pacing and priority-protected command coalescing</li>
+          <li>Upgraded LAN Sync to protocol v3 (128-bit pairing secret, HMAC-SHA256 challenge-response and per-request signatures, per-IP rate limiting, timestamped replay cache, unexpected query-string rejection, and v3 signed POST /pair/handoff on Linux and Windows)</li>
+          <li>Hardened Windows IPC (fail-closed current-user SID ACL, 5s overlapped client timeout, 4-slot concurrency cap, 64 KB request / 256 KB server+client response limits), per-theme origin isolation (&lt;theme-id&gt;.custom.local), capability-gated host bridge, atomic settings.json save with .bak recovery, deadlock-free async Cargo plugin output reading, and DiyarDesk-scoped WebView2 memory watchdog</li>
+          <li>Improved initial 1120x800 settings layout readability, added ?lang= browser preview override, added 8-language native Rust plugin approval prompts, added Threat Model / Benchmarks / Compatibility docs, and added PR CI gates plus optional release keystore signing for Android</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.9" date="2026-12-17">
       <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.5.9</url>
       <description>

@@ -8,7 +8,7 @@
 # For openSUSE, map the GTK/WebKit typelib packages accordingly.
 
 Name:           diyardesk
-Version:        0.5.9
+Version:        0.6.0
 Release:        1%{?dist}
 Summary:        Adaptive animated wallpaper that follows desktop icons
 
