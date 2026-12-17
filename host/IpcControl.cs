@@ -291,6 +291,12 @@ sealed class IpcControlServer
                     resp = handler(req);
             }
             byte[] outBytes = new UTF8Encoding(false).GetBytes(Json.Stringify(resp) + "\n");
+            if (outBytes.Length > MaxResponseBytes)
+            {
+                Log.Write("[IPC] Response exceeded " + MaxResponseBytes + " bytes (" + outBytes.Length + " bytes); returning error");
+                var errResp = Json.Obj("ok", false, "error", "response too large (max 256 KB)");
+                outBytes = new UTF8Encoding(false).GetBytes(Json.Stringify(errResp) + "\n");
+            }
             pipe.Write(outBytes, 0, outBytes.Length);
             pipe.Flush();
         }

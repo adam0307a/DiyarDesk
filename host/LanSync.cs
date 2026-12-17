@@ -17,6 +17,8 @@ sealed class LanSyncServer
 {
     const int PairTtlSeconds = 600;
     const int MaxFailedAttempts = 5;
+    const int MaxGlobalFailedAttempts = 50;
+    const int MaxTrackedFailedIps = 64;
     const int ChallengeTtlSeconds = 60;
     const int MaxPendingNonces = 16;
     const int MaxActiveSessions = 8;
@@ -32,7 +34,7 @@ sealed class LanSyncServer
     {
         public byte[] Key;
         public DateTime ExpiresUtc;
-        public readonly HashSet<string> SeenNonces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, long> SeenNonces = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
     }
 
     readonly object sync = new object();
@@ -44,7 +46,8 @@ sealed class LanSyncServer
     string hostIp = "127.0.0.1";
     int port;
     DateTime expiresUtc = DateTime.MinValue;
-    int failedAttempts;
+    int totalFailedAttempts;
+    readonly Dictionary<string, int> failedAttemptsByIp = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, DateTime> pendingNonces = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, LanSession> sessions = new Dictionary<string, LanSession>(StringComparer.OrdinalIgnoreCase);
 
@@ -163,7 +166,8 @@ sealed class LanSyncServer
             pairingSecret = generatedSecret;
             hostIp = ip;
             expiresUtc = DateTime.UtcNow.AddSeconds(PairTtlSeconds);
-            failedAttempts = 0;
+            totalFailedAttempts = 0;
+            failedAttemptsByIp.Clear();
             pendingNonces.Clear();
             sessions.Clear();
             running = true;
@@ -182,7 +186,7 @@ sealed class LanSyncServer
         lock (sync)
         {
             int rem = running ? Math.Max(0, (int)(expiresUtc - DateTime.UtcNow).TotalSeconds) : 0;
-            bool active = running && rem > 0 && failedAttempts < MaxFailedAttempts;
+            bool active = running && rem > 0 && totalFailedAttempts < MaxGlobalFailedAttempts;
             return Json.Obj(
                 "active", active,
                 "host", hostIp,
@@ -207,7 +211,8 @@ sealed class LanSyncServer
             pairingSecret = "";
             port = 0;
             expiresUtc = DateTime.MinValue;
-            failedAttempts = 0;
+            totalFailedAttempts = 0;
+            failedAttemptsByIp.Clear();
             pendingNonces.Clear();
             sessions.Clear();
         }
@@ -282,12 +287,57 @@ sealed class LanSyncServer
         return buf;
     }
 
-    string IssueChallengeNonce(out int statusCode)
+    static string NormalizeIp(string remoteIp)
+    {
+        return string.IsNullOrEmpty(remoteIp) ? "unknown" : remoteIp;
+    }
+
+    int GetIpFailsLocked(string remoteIp)
+    {
+        int count;
+        return failedAttemptsByIp.TryGetValue(NormalizeIp(remoteIp), out count) ? count : 0;
+    }
+
+    bool IsLockedOutLocked(string remoteIp, DateTime now)
+    {
+        return !running || now >= expiresUtc || totalFailedAttempts >= MaxGlobalFailedAttempts || GetIpFailsLocked(remoteIp) >= MaxFailedAttempts;
+    }
+
+    int RecordFailureLocked(string remoteIp)
+    {
+        totalFailedAttempts++;
+        string ip = NormalizeIp(remoteIp);
+        int cur;
+        if (!failedAttemptsByIp.TryGetValue(ip, out cur))
+        {
+            while (failedAttemptsByIp.Count >= MaxTrackedFailedIps)
+            {
+                string lowestIp = null;
+                int lowestCount = int.MaxValue;
+                foreach (var kv in failedAttemptsByIp)
+                {
+                    if (kv.Value < lowestCount)
+                    {
+                        lowestCount = kv.Value;
+                        lowestIp = kv.Key;
+                    }
+                }
+                if (lowestIp == null) break;
+                failedAttemptsByIp.Remove(lowestIp);
+            }
+            cur = 0;
+        }
+        cur++;
+        failedAttemptsByIp[ip] = cur;
+        return cur;
+    }
+
+    string IssueChallengeNonce(string remoteIp, out int statusCode)
     {
         lock (sync)
         {
             DateTime now = DateTime.UtcNow;
-            if (!running || now >= expiresUtc || failedAttempts >= MaxFailedAttempts)
+            if (IsLockedOutLocked(remoteIp, now))
             {
                 statusCode = 410;
                 return null;
@@ -322,32 +372,32 @@ sealed class LanSyncServer
         }
     }
 
-    int AuthenticateChallenge(string nonce, string clientNonce, string proof, out string sessionId, out int remSeconds)
+    int AuthenticateChallenge(string remoteIp, string nonce, string clientNonce, string proof, out string sessionId, out int remSeconds)
     {
         sessionId = null;
         remSeconds = 0;
         lock (sync)
         {
             DateTime now = DateTime.UtcNow;
-            if (!running || now >= expiresUtc || failedAttempts >= MaxFailedAttempts)
+            if (IsLockedOutLocked(remoteIp, now))
                 return 410;
 
             if (!IsHexString(nonce, 16, 64) || !IsHexString(clientNonce, 16, 64) || !IsHexString(proof, 64, 64))
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
 
             DateTime nonceExp;
             if (!pendingNonces.TryGetValue(nonce, out nonceExp))
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
             pendingNonces.Remove(nonce);
             if (now >= nonceExp)
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
 
@@ -355,8 +405,8 @@ sealed class LanSyncServer
             string expectedProof = ToLowerHex(ComputeHmac(secretKey, nonce + ":" + clientNonce));
             if (!ConstantTimeEquals(expectedProof, proof.ToLowerInvariant()))
             {
-                failedAttempts++;
-                Log.Write("[SYNC] Rejected invalid pairing proof (attempt " + failedAttempts + "/" + MaxFailedAttempts + ")");
+                int ipFails = RecordFailureLocked(remoteIp);
+                Log.Write("[SYNC] Rejected invalid pairing proof from " + NormalizeIp(remoteIp) + " (attempt " + ipFails + "/" + MaxFailedAttempts + ")");
                 return 403;
             }
 
@@ -396,6 +446,7 @@ sealed class LanSyncServer
     }
 
     int ValidateSignedRequest(
+        string remoteIp,
         string method,
         string path,
         byte[] bodyBytes,
@@ -408,40 +459,47 @@ sealed class LanSyncServer
         lock (sync)
         {
             DateTime now = DateTime.UtcNow;
-            if (!running || now >= expiresUtc || failedAttempts >= MaxFailedAttempts)
+            if (IsLockedOutLocked(remoteIp, now))
                 return 410;
 
             if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(tsStr) ||
                 !IsHexString(reqNonce, 16, 64) || !IsHexString(sigHex, 64, 64))
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
 
             long ts;
             if (!long.TryParse(tsStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out ts))
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
             long nowUnix = UnixNow();
             if (Math.Abs(nowUnix - ts) > MaxClockSkewSeconds)
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
 
             LanSession sess;
             if (!sessions.TryGetValue(sessionId, out sess) || now >= sess.ExpiresUtc)
             {
-                failedAttempts++;
+                RecordFailureLocked(remoteIp);
                 return 403;
             }
 
-            if (sess.SeenNonces.Contains(reqNonce))
+            var expiredNonces = new List<string>();
+            foreach (var kv in sess.SeenNonces)
             {
-                failedAttempts++;
-                Log.Write("[SYNC] Blocked replayed LAN request nonce");
+                if (kv.Value <= nowUnix) expiredNonces.Add(kv.Key);
+            }
+            for (int i = 0; i < expiredNonces.Count; i++) sess.SeenNonces.Remove(expiredNonces[i]);
+
+            if (sess.SeenNonces.ContainsKey(reqNonce))
+            {
+                RecordFailureLocked(remoteIp);
+                Log.Write("[SYNC] Blocked replayed LAN request nonce from " + NormalizeIp(remoteIp));
                 return 403;
             }
 
@@ -449,14 +507,27 @@ sealed class LanSyncServer
             string expectedSig = ToLowerHex(ComputeHmac(sess.Key, canonical));
             if (!ConstantTimeEquals(expectedSig, sigHex.ToLowerInvariant()))
             {
-                failedAttempts++;
-                Log.Write("[SYNC] Blocked invalid HMAC request signature (attempt " + failedAttempts + "/" + MaxFailedAttempts + ")");
+                int ipFails = RecordFailureLocked(remoteIp);
+                Log.Write("[SYNC] Blocked invalid HMAC request signature from " + NormalizeIp(remoteIp) + " (attempt " + ipFails + "/" + MaxFailedAttempts + ")");
                 return 403;
             }
 
-            if (sess.SeenNonces.Count >= MaxSeenReqNonces)
-                sess.SeenNonces.Clear();
-            sess.SeenNonces.Add(reqNonce);
+            while (sess.SeenNonces.Count >= MaxSeenReqNonces)
+            {
+                string earliestNonce = null;
+                long earliestExp = long.MaxValue;
+                foreach (var kv in sess.SeenNonces)
+                {
+                    if (kv.Value < earliestExp)
+                    {
+                        earliestExp = kv.Value;
+                        earliestNonce = kv.Key;
+                    }
+                }
+                if (earliestNonce == null) break;
+                sess.SeenNonces.Remove(earliestNonce);
+            }
+            sess.SeenNonces[reqNonce] = ts + MaxClockSkewSeconds;
             return 200;
         }
     }
@@ -467,6 +538,8 @@ sealed class LanSyncServer
         {
             try
             {
+                var remoteEp = (client != null && client.Client != null) ? client.Client.RemoteEndPoint as IPEndPoint : null;
+                string remoteIp = (remoteEp != null && remoteEp.Address != null) ? remoteEp.Address.ToString() : "unknown";
                 client.ReceiveTimeout = 5000;
                 client.SendTimeout = 15000;
                 using (NetworkStream ns = client.GetStream())
@@ -553,9 +626,12 @@ sealed class LanSyncServer
                     }
 
                     string rawTarget = parts[1];
+                    if (rawTarget.IndexOf('?') >= 0)
+                    {
+                        WriteResponse(ns, 400, "Bad Request", "text/plain", Encoding.UTF8.GetBytes("Unexpected query string"), null);
+                        return;
+                    }
                     string path = rawTarget;
-                    int qIdx = rawTarget.IndexOf('?');
-                    if (qIdx >= 0) path = rawTarget.Substring(0, qIdx);
 
                     if (method == "GET" && contentLength > 0)
                     {
@@ -584,7 +660,7 @@ sealed class LanSyncServer
                     if (method == "GET" && path == "/pair/challenge")
                     {
                         int cStatus;
-                        string nonce = IssueChallengeNonce(out cStatus);
+                        string nonce = IssueChallengeNonce(remoteIp, out cStatus);
                         if (cStatus == 410)
                         {
                             WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);
@@ -606,7 +682,7 @@ sealed class LanSyncServer
 
                         string sessionId;
                         int remSec;
-                        int authStatus = AuthenticateChallenge(nonce, clientNonce, proof, out sessionId, out remSec);
+                        int authStatus = AuthenticateChallenge(remoteIp, nonce, clientNonce, proof, out sessionId, out remSec);
                         if (authStatus == 410)
                         {
                             WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);
@@ -627,7 +703,7 @@ sealed class LanSyncServer
                         return;
                     }
 
-                    int sigCode = ValidateSignedRequest(method, path, bodyBytes, headerSession, headerTs, headerReqNonce, headerSig);
+                    int sigCode = ValidateSignedRequest(remoteIp, method, path, bodyBytes, headerSession, headerTs, headerReqNonce, headerSig);
                     if (sigCode == 410)
                     {
                         WriteResponse(ns, 410, "Gone", "text/plain", Encoding.UTF8.GetBytes("Pairing session expired"), null);

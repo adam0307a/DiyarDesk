@@ -28,6 +28,8 @@ from .importer import MAX_ARCHIVE_BYTES, load_custom_themes
 
 PAIR_TTL_SECONDS = 600
 MAX_FAILED_ATTEMPTS = 5
+MAX_GLOBAL_FAILED_ATTEMPTS = 50
+MAX_TRACKED_FAILED_IPS = 64
 CHALLENGE_TTL_SECONDS = 60
 MAX_PENDING_NONCES = 16
 MAX_ACTIVE_SESSIONS = 8
@@ -103,6 +105,7 @@ class LanPairingServer:
         self.host_ip: str = "127.0.0.1"
         self.expires_at: float = 0.0
         self.failed_attempts: int = 0
+        self._failed_attempts_by_ip: dict[str, int] = {}
         self._pending_nonces: dict[str, float] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
 
@@ -112,13 +115,32 @@ class LanPairingServer:
             return (
                 self.httpd is not None
                 and time.monotonic() < self.expires_at
-                and self.failed_attempts < MAX_FAILED_ATTEMPTS
+                and self.failed_attempts < MAX_GLOBAL_FAILED_ATTEMPTS
             )
 
-    def _issue_challenge(self) -> tuple[int, str | None]:
+    def _is_locked_out_locked(self, remote_ip: str, now: float) -> bool:
+        ip = remote_ip or "unknown"
+        return (
+            self.httpd is None
+            or now >= self.expires_at
+            or self.failed_attempts >= MAX_GLOBAL_FAILED_ATTEMPTS
+            or self._failed_attempts_by_ip.get(ip, 0) >= MAX_FAILED_ATTEMPTS
+        )
+
+    def _record_failure_locked(self, remote_ip: str) -> int:
+        self.failed_attempts += 1
+        ip = remote_ip or "unknown"
+        if ip not in self._failed_attempts_by_ip and len(self._failed_attempts_by_ip) >= MAX_TRACKED_FAILED_IPS:
+            lowest_ip = min(self._failed_attempts_by_ip.items(), key=lambda kv: kv[1])[0]
+            self._failed_attempts_by_ip.pop(lowest_ip, None)
+        cur = self._failed_attempts_by_ip.get(ip, 0) + 1
+        self._failed_attempts_by_ip[ip] = cur
+        return cur
+
+    def _issue_challenge(self, remote_ip: str = "unknown") -> tuple[int, str | None]:
         with self._lock:
             now = time.monotonic()
-            if self.httpd is None or now >= self.expires_at or self.failed_attempts >= MAX_FAILED_ATTEMPTS:
+            if self._is_locked_out_locked(remote_ip, now):
                 return 410, None
             expired = [k for k, exp in self._pending_nonces.items() if now >= exp]
             for k in expired:
@@ -131,11 +153,11 @@ class LanPairingServer:
             return 200, nonce
 
     def _authenticate(
-        self, nonce: str, client_nonce: str, proof: str
+        self, nonce: str, client_nonce: str, proof: str, remote_ip: str = "unknown"
     ) -> tuple[int, str | None, int]:
         with self._lock:
             now = time.monotonic()
-            if self.httpd is None or now >= self.expires_at or self.failed_attempts >= MAX_FAILED_ATTEMPTS:
+            if self._is_locked_out_locked(remote_ip, now):
                 return 410, None, 0
             if (
                 not isinstance(nonce, str)
@@ -145,11 +167,11 @@ class LanPairingServer:
                 or not _HEX_RE.match(client_nonce)
                 or not _SHA256_HEX_RE.match(proof)
             ):
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403, None, 0
             exp = self._pending_nonces.pop(nonce, None)
             if exp is None or now >= exp:
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403, None, 0
 
             secret_key = f"diyardesk-lan-v3:{self.secret}".encode("utf-8")
@@ -157,7 +179,7 @@ class LanPairingServer:
                 secret_key, f"{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256
             ).hexdigest()
             if not hmac.compare_digest(expected_proof, proof.lower()):
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403, None, 0
 
             session_key = hmac.new(
@@ -174,7 +196,7 @@ class LanPairingServer:
             self._sessions[session_id] = {
                 "key": session_key,
                 "expires_at": self.expires_at,
-                "seen_nonces": set(),
+                "seen_nonces": {},
             }
             rem = max(0, int(self.expires_at - now))
             return 200, session_id, rem
@@ -188,11 +210,12 @@ class LanPairingServer:
         ts_str: str | None,
         req_nonce: str | None,
         sig_hex: str | None,
+        remote_ip: str = "unknown",
     ) -> int:
         body_hash = hashlib.sha256(body_bytes).hexdigest()
         with self._lock:
             now = time.monotonic()
-            if self.httpd is None or now >= self.expires_at or self.failed_attempts >= MAX_FAILED_ATTEMPTS:
+            if self._is_locked_out_locked(remote_ip, now):
                 return 410
             if (
                 not session_id
@@ -202,32 +225,38 @@ class LanPairingServer:
                 or not _HEX_RE.match(req_nonce)
                 or not _SHA256_HEX_RE.match(sig_hex)
             ):
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403
             try:
                 ts_val = int(ts_str)
             except ValueError:
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403
-            if abs(int(time.time()) - ts_val) > MAX_CLOCK_SKEW_SECONDS:
-                self.failed_attempts += 1
+            now_unix = int(time.time())
+            if abs(now_unix - ts_val) > MAX_CLOCK_SKEW_SECONDS:
+                self._record_failure_locked(remote_ip)
                 return 403
             sess = self._sessions.get(session_id)
             if sess is None or now >= sess["expires_at"]:
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403
+            seen: dict[str, int] = sess["seen_nonces"]
+            expired_nonces = [k for k, exp in seen.items() if exp <= now_unix]
+            for k in expired_nonces:
+                seen.pop(k, None)
             req_nonce_low = req_nonce.lower()
-            if req_nonce_low in sess["seen_nonces"]:
-                self.failed_attempts += 1
+            if req_nonce_low in seen:
+                self._record_failure_locked(remote_ip)
                 return 403
             canonical = f"{method}\n{path}\n{ts_str}\n{req_nonce}\n{body_hash}".encode("utf-8")
             expected_sig = hmac.new(sess["key"], canonical, hashlib.sha256).hexdigest()
             if not hmac.compare_digest(expected_sig, sig_hex.lower()):
-                self.failed_attempts += 1
+                self._record_failure_locked(remote_ip)
                 return 403
-            if len(sess["seen_nonces"]) >= MAX_SEEN_REQ_NONCES:
-                sess["seen_nonces"].clear()
-            sess["seen_nonces"].add(req_nonce_low)
+            while len(seen) >= MAX_SEEN_REQ_NONCES:
+                earliest_nonce = min(seen.items(), key=lambda kv: kv[1])[0]
+                seen.pop(earliest_nonce, None)
+            seen[req_nonce_low] = ts_val + MAX_CLOCK_SKEW_SECONDS
             return 200
 
     def start(self) -> dict[str, Any]:
@@ -257,6 +286,9 @@ class LanPairingServer:
                 if data:
                     self.wfile.write(data)
 
+            def _remote_ip(self) -> str:
+                return self.client_address[0] if self.client_address else "unknown"
+
             def _check_signed(self, method: str, path: str, body: bytes) -> bool:
                 code = parent._verify_signed(
                     method,
@@ -266,6 +298,7 @@ class LanPairingServer:
                     self.headers.get("X-Diyar-Ts"),
                     self.headers.get("X-Diyar-ReqNonce"),
                     self.headers.get("X-Diyar-Sig"),
+                    remote_ip=self._remote_ip(),
                 )
                 if code == 410:
                     self.send_error(410, "Pairing session expired")
@@ -276,9 +309,12 @@ class LanPairingServer:
                 return True
 
             def do_GET(self) -> None:  # noqa: N802
+                if "?" in self.path:
+                    self.send_error(400, "Unexpected query string")
+                    return
                 parsed = urlparse(self.path)
                 if parsed.path == "/pair/challenge":
-                    code, nonce = parent._issue_challenge()
+                    code, nonce = parent._issue_challenge(self._remote_ip())
                     if code == 410 or nonce is None:
                         self.send_error(410, "Pairing session expired")
                         return
@@ -325,6 +361,9 @@ class LanPairingServer:
                 self.send_error(404)
 
             def do_POST(self) -> None:  # noqa: N802
+                if "?" in self.path:
+                    self.send_error(400, "Unexpected query string")
+                    return
                 parsed = urlparse(self.path)
                 if parsed.path != "/pair/auth":
                     self.send_error(404)
@@ -350,6 +389,7 @@ class LanPairingServer:
                     data.get("nonce", ""),
                     data.get("clientNonce", ""),
                     data.get("proof", ""),
+                    remote_ip=self._remote_ip(),
                 )
                 if code == 410:
                     self.send_error(410, "Pairing session expired")
@@ -381,6 +421,7 @@ class LanPairingServer:
             self.host_ip = host_ip if self.bind_host is None else listen_host
             self.expires_at = time.monotonic() + self.ttl_seconds
             self.failed_attempts = 0
+            self._failed_attempts_by_ip.clear()
             self._pending_nonces.clear()
             self._sessions.clear()
         self.thread = threading.Thread(target=httpd.serve_forever, name="diyardesk-lan-pair", daemon=True)
@@ -391,7 +432,7 @@ class LanPairingServer:
         with self._lock:
             remaining = max(0, int(self.expires_at - time.monotonic())) if self.httpd else 0
             return {
-                "active": self.httpd is not None and remaining > 0 and self.failed_attempts < MAX_FAILED_ATTEMPTS,
+                "active": self.httpd is not None and remaining > 0 and self.failed_attempts < MAX_GLOBAL_FAILED_ATTEMPTS,
                 "host": self.host_ip,
                 "port": self.port,
                 "secret": self.secret,
@@ -410,6 +451,7 @@ class LanPairingServer:
             self.port = 0
             self.expires_at = 0.0
             self.failed_attempts = 0
+            self._failed_attempts_by_ip.clear()
             self._pending_nonces.clear()
             self._sessions.clear()
         if httpd is not None:
