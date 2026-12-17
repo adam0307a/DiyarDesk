@@ -46,9 +46,12 @@ class NativeGlBridgeTest {
     @Test
     fun fallbackThemeListMatchesRustNativeGlThemes() {
         val candidates = listOf(
+            File("../../native/diyardesk-gl/src/theme_registry.rs"),
+            File("../native/diyardesk-gl/src/theme_registry.rs"),
+            File("native/diyardesk-gl/src/theme_registry.rs"),
             File("../../native/diyardesk-gl/src/lib.rs"),
             File("../native/diyardesk-gl/src/lib.rs"),
-            File("native/diyardesk-gl/src/lib.rs")
+            File("native/diyardesk-gl/src/lib.rs"),
         )
         val rustLib = candidates.firstOrNull { it.isFile } ?: return
         val src = rustLib.readText(Charsets.UTF_8)

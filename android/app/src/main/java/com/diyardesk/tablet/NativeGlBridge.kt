@@ -13,7 +13,7 @@ import org.json.JSONObject
 object NativeGlBridge {
     private const val TAG = "DiyarDeskGL"
 
-    /** Canonical built-in native Rust GL theme IDs (mirrors `NATIVE_GL_THEMES` in `native/diyardesk-gl/src/lib.rs`). */
+    /** Canonical built-in native Rust GL theme IDs (mirrors `NATIVE_GL_THEMES` in `native/diyardesk-gl/src/theme_registry.rs`). */
     val FALLBACK_NATIVE_GL_THEMES: Set<String> = setOf(
         "material-impulse-gl",
         "material-impulse",
