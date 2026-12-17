@@ -1,17 +1,96 @@
+use crate::ai_mascots::AiMascotsRenderer;
 use crate::ascii_cat_knight::AsciiCatKnightRenderer;
 use crate::ascii_lab::AsciiLabRenderer;
+use crate::aurora::AuroraRenderer;
+use crate::beach::BeachRenderer;
+use crate::cat_shore::CatShoreRenderer;
+use crate::claymorph::ClaymorphRenderer;
 use crate::cosmic_eye::CosmicEyeRenderer;
-use crate::gl::GlFns;
+use crate::desert::DesertRenderer;
+use crate::eye_within_words::EyeWithinWordsRenderer;
+use crate::gl::{GLuint, GlFns};
+use crate::glade::GladeRenderer;
+use crate::istanbul::IstanbulRenderer;
+use crate::liquidglass::LiquidGlassRenderer;
 use crate::lull_focus::LullFocusRenderer;
+use crate::meadow::MeadowRenderer;
+use crate::neobrutalism::NeobrutalismRenderer;
+use crate::neumorph::NeumorphRenderer;
+use crate::papercut::PapercutRenderer;
+use crate::persephone::PersephoneRenderer;
+use crate::pocket::PocketRenderer;
+use crate::polarnight::PolarNightRenderer;
+use crate::quiet_snow::QuietSnowRenderer;
+use crate::rift::RiftRenderer;
+use crate::roach::RoachRenderer;
+use crate::rosebrook::RosebrookRenderer;
+use crate::software_world::SoftwareWorldRenderer;
+use crate::solar_system::SolarSystemRenderer;
 use crate::state::AppState;
+use crate::strike::StrikeRenderer;
+use crate::studio_glass::StudioGlassRenderer;
 use crate::text::TextRenderer;
+use crate::thinking_orbs::ThinkingOrbsRenderer;
 use crate::turkish_flag::TurkishFlagRenderer;
+use crate::voxelcraft::VoxelcraftRenderer;
+use crate::winter::WinterRenderer;
+use crate::zen_archipelago::ZenArchipelagoRenderer;
 use std::collections::{HashMap, HashSet};
+
+pub const NATIVE_GL_THEMES: &[&str] = &[
+    "material-impulse-gl",
+    "material-impulse",
+    "liquidglass",
+    "thinking-orbs",
+    "solar-system",
+    "studio-glass",
+    "beach",
+    "meadow",
+    "desert",
+    "rosebrook",
+    "glade",
+    "zen-archipelago",
+    "aurora",
+    "polarnight",
+    "quietsnow",
+    "winter",
+    "neumorph",
+    "claymorph",
+    "neobrutalism",
+    "voxelcraft",
+    "papercut",
+    "istanbul",
+    "software-world",
+    "rift",
+    "strike",
+    "pocket",
+    "roach",
+    "ai-mascots",
+    "cat-shore",
+    "persephone",
+    "eye-within-words",
+    "cosmic-eye",
+    "ascii-clownfish",
+    "ascii-jellyfish",
+    "ascii-shark",
+    "ascii-lotus",
+    "ascii-cat-knight",
+    "turkish-flag",
+    "lull-focus",
+];
+
+pub fn is_native_theme_id(theme_id: &str) -> bool {
+    let clean = theme_id.trim();
+    NATIVE_GL_THEMES
+        .iter()
+        .any(|t| t.eq_ignore_ascii_case(clean))
+}
 
 pub struct ThemeRenderCtx<'a> {
     pub gl: &'a GlFns,
     pub state: &'a mut AppState,
     pub text: &'a mut TextRenderer,
+    pub prog_blit: GLuint,
 }
 
 pub trait ThemeRenderer {
@@ -22,6 +101,7 @@ pub trait ThemeRenderer {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct ThemeCapabilities {
     pub interactive_mouse: bool,
     pub interactive_keyboard: bool,
@@ -30,9 +110,26 @@ pub struct ThemeCapabilities {
     pub icon_reactive: bool,
 }
 
+const CAP_STD_ICON: ThemeCapabilities = ThemeCapabilities {
+    interactive_mouse: true,
+    interactive_keyboard: false,
+    uses_text_renderer: false,
+    audio_reactive: false,
+    icon_reactive: true,
+};
+
+const CAP_TEXT_ICON: ThemeCapabilities = ThemeCapabilities {
+    interactive_mouse: true,
+    interactive_keyboard: false,
+    uses_text_renderer: true,
+    audio_reactive: false,
+    icon_reactive: true,
+};
+
 pub struct ThemeDescriptor {
     pub id: &'static str,
     pub aliases: &'static [&'static str],
+    #[allow(dead_code)]
     pub capabilities: ThemeCapabilities,
     pub create: unsafe fn(&GlFns) -> Result<Box<dyn ThemeRenderer>, String>,
 }
@@ -46,6 +143,103 @@ impl ThemeDescriptor {
         self.aliases.iter().any(|a| a.eq_ignore_ascii_case(clean))
     }
 }
+
+macro_rules! define_std_theme {
+    ($adapter:ident, $factory:ident, $ty:ty, $id:expr) => {
+        struct $adapter($ty);
+        impl ThemeRenderer for $adapter {
+            fn id(&self) -> &'static str {
+                $id
+            }
+            unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
+                self.0.render(ctx.gl, ctx.state);
+            }
+            unsafe fn destroy(&mut self, gl: &GlFns) {
+                self.0.destroy(gl);
+            }
+        }
+        unsafe fn $factory(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
+            Ok(Box::new($adapter(<$ty>::new(gl)?)))
+        }
+    };
+}
+
+macro_rules! define_text_theme {
+    ($adapter:ident, $factory:ident, $ty:ty, $id:expr) => {
+        struct $adapter($ty);
+        impl ThemeRenderer for $adapter {
+            fn id(&self) -> &'static str {
+                $id
+            }
+            unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
+                self.0.render(ctx.gl, ctx.state, ctx.text);
+            }
+            unsafe fn destroy(&mut self, gl: &GlFns) {
+                self.0.destroy(gl);
+            }
+        }
+        unsafe fn $factory(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
+            Ok(Box::new($adapter(<$ty>::new(gl)?)))
+        }
+    };
+}
+
+macro_rules! define_blit_theme {
+    ($adapter:ident, $factory:ident, $ty:ty, $id:expr) => {
+        struct $adapter($ty);
+        impl ThemeRenderer for $adapter {
+            fn id(&self) -> &'static str {
+                $id
+            }
+            unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
+                self.0.render(ctx.gl, ctx.state, ctx.prog_blit);
+            }
+            unsafe fn destroy(&mut self, gl: &GlFns) {
+                self.0.destroy(gl);
+            }
+        }
+        unsafe fn $factory(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
+            Ok(Box::new($adapter(<$ty>::new(gl)?)))
+        }
+    };
+}
+
+define_std_theme!(VoxelcraftAdapter, create_voxelcraft, VoxelcraftRenderer, "voxelcraft");
+define_std_theme!(DesertAdapter, create_desert, DesertRenderer, "desert");
+define_std_theme!(PapercutAdapter, create_papercut, PapercutRenderer, "papercut");
+define_std_theme!(ClaymorphAdapter, create_claymorph, ClaymorphRenderer, "claymorph");
+define_std_theme!(NeobrutalismAdapter, create_neobrutalism, NeobrutalismRenderer, "neobrutalism");
+define_std_theme!(LiquidGlassAdapter, create_liquidglass, LiquidGlassRenderer, "liquidglass");
+define_std_theme!(ZenArchipelagoAdapter, create_zen_archipelago, ZenArchipelagoRenderer, "zen-archipelago");
+define_std_theme!(MeadowAdapter, create_meadow, MeadowRenderer, "meadow");
+define_std_theme!(BeachAdapter, create_beach, BeachRenderer, "beach");
+define_std_theme!(AuroraAdapter, create_aurora, AuroraRenderer, "aurora");
+define_std_theme!(GladeAdapter, create_glade, GladeRenderer, "glade");
+define_std_theme!(RiftAdapter, create_rift, RiftRenderer, "rift");
+define_std_theme!(StrikeAdapter, create_strike, StrikeRenderer, "strike");
+define_std_theme!(PocketAdapter, create_pocket, PocketRenderer, "pocket");
+define_std_theme!(RoachAdapter, create_roach, RoachRenderer, "roach");
+define_std_theme!(PolarNightAdapter, create_polarnight, PolarNightRenderer, "polarnight");
+define_std_theme!(RosebrookAdapter, create_rosebrook, RosebrookRenderer, "rosebrook");
+define_std_theme!(IstanbulAdapter, create_istanbul, IstanbulRenderer, "istanbul");
+define_std_theme!(SolarSystemAdapter, create_solar_system, SolarSystemRenderer, "solar-system");
+define_std_theme!(ThinkingOrbsAdapter, create_thinking_orbs, ThinkingOrbsRenderer, "thinking-orbs");
+define_std_theme!(EyeWithinWordsAdapter, create_eye_within_words, EyeWithinWordsRenderer, "eye-within-words");
+define_std_theme!(CosmicEyeAdapter, create_cosmic_eye, CosmicEyeRenderer, "cosmic-eye");
+define_std_theme!(AsciiLabAdapter, create_ascii_lab, AsciiLabRenderer, "ascii-lab");
+define_std_theme!(AsciiCatKnightAdapter, create_ascii_cat_knight, AsciiCatKnightRenderer, "ascii-cat-knight");
+define_std_theme!(TurkishFlagAdapter, create_turkish_flag, TurkishFlagRenderer, "turkish-flag");
+
+define_text_theme!(StudioGlassAdapter, create_studio_glass, StudioGlassRenderer, "studio-glass");
+define_text_theme!(AiMascotsAdapter, create_ai_mascots, AiMascotsRenderer, "ai-mascots");
+define_text_theme!(CatShoreAdapter, create_cat_shore, CatShoreRenderer, "cat-shore");
+define_text_theme!(PersephoneAdapter, create_persephone, PersephoneRenderer, "persephone");
+define_text_theme!(LullFocusAdapter, create_lull_focus, LullFocusRenderer, "lull-focus");
+
+define_blit_theme!(QuietSnowAdapter, create_quiet_snow, QuietSnowRenderer, "quietsnow");
+define_blit_theme!(SoftwareWorldAdapter, create_software_world, SoftwareWorldRenderer, "software-world");
+define_blit_theme!(NeumorphAdapter, create_neumorph, NeumorphRenderer, "neumorph");
+define_blit_theme!(WinterAdapter, create_winter, WinterRenderer, "winter");
 
 pub struct ThemeRegistry {
     descriptors: Vec<ThemeDescriptor>,
@@ -64,71 +258,75 @@ impl ThemeRegistry {
 
     pub fn with_builtins() -> Self {
         let mut reg = Self::new();
-        reg.register(ThemeDescriptor {
-            id: "cosmic-eye",
-            aliases: &[],
-            capabilities: ThemeCapabilities {
-                interactive_mouse: true,
-                interactive_keyboard: false,
-                uses_text_renderer: false,
-                audio_reactive: false,
-                icon_reactive: true,
-            },
-            create: create_cosmic_eye,
-        });
-        reg.register(ThemeDescriptor {
-            id: "ascii-lab",
-            aliases: &[
+        let mut add = |id: &'static str,
+                       aliases: &'static [&'static str],
+                       capabilities: ThemeCapabilities,
+                       create: unsafe fn(&GlFns) -> Result<Box<dyn ThemeRenderer>, String>| {
+            reg.register(ThemeDescriptor {
+                id,
+                aliases,
+                capabilities,
+                create,
+            });
+        };
+
+        add("voxelcraft", &[], CAP_STD_ICON, create_voxelcraft);
+        add("desert", &[], CAP_STD_ICON, create_desert);
+        add("papercut", &[], CAP_STD_ICON, create_papercut);
+        add("claymorph", &[], CAP_STD_ICON, create_claymorph);
+        add("neobrutalism", &[], CAP_STD_ICON, create_neobrutalism);
+        add("liquidglass", &[], CAP_STD_ICON, create_liquidglass);
+        add("zen-archipelago", &[], CAP_STD_ICON, create_zen_archipelago);
+        add("meadow", &[], CAP_STD_ICON, create_meadow);
+        add("beach", &[], CAP_STD_ICON, create_beach);
+        add("aurora", &[], CAP_STD_ICON, create_aurora);
+        add("glade", &[], CAP_STD_ICON, create_glade);
+        add("rift", &[], CAP_STD_ICON, create_rift);
+        add("strike", &[], CAP_STD_ICON, create_strike);
+        add("pocket", &[], CAP_STD_ICON, create_pocket);
+        add("roach", &[], CAP_STD_ICON, create_roach);
+        add("polarnight", &[], CAP_STD_ICON, create_polarnight);
+        add("rosebrook", &[], CAP_STD_ICON, create_rosebrook);
+        add("istanbul", &[], CAP_STD_ICON, create_istanbul);
+        add("solar-system", &[], CAP_STD_ICON, create_solar_system);
+        add("thinking-orbs", &[], CAP_STD_ICON, create_thinking_orbs);
+        add("eye-within-words", &[], CAP_STD_ICON, create_eye_within_words);
+        add("cosmic-eye", &[], CAP_STD_ICON, create_cosmic_eye);
+        add(
+            "ascii-lab",
+            &[
                 "ascii-clownfish",
                 "ascii-jellyfish",
                 "ascii-shark",
                 "ascii-lotus",
             ],
-            capabilities: ThemeCapabilities {
-                interactive_mouse: true,
-                interactive_keyboard: false,
-                uses_text_renderer: false,
-                audio_reactive: false,
-                icon_reactive: true,
-            },
-            create: create_ascii_lab,
-        });
-        reg.register(ThemeDescriptor {
-            id: "ascii-cat-knight",
-            aliases: &[],
-            capabilities: ThemeCapabilities {
-                interactive_mouse: true,
-                interactive_keyboard: false,
-                uses_text_renderer: false,
-                audio_reactive: false,
-                icon_reactive: true,
-            },
-            create: create_ascii_cat_knight,
-        });
-        reg.register(ThemeDescriptor {
-            id: "turkish-flag",
-            aliases: &[],
-            capabilities: ThemeCapabilities {
-                interactive_mouse: true,
-                interactive_keyboard: false,
-                uses_text_renderer: false,
-                audio_reactive: false,
-                icon_reactive: true,
-            },
-            create: create_turkish_flag,
-        });
-        reg.register(ThemeDescriptor {
-            id: "lull-focus",
-            aliases: &[],
-            capabilities: ThemeCapabilities {
+            CAP_STD_ICON,
+            create_ascii_lab,
+        );
+        add("ascii-cat-knight", &[], CAP_STD_ICON, create_ascii_cat_knight);
+        add("turkish-flag", &[], CAP_STD_ICON, create_turkish_flag);
+
+        add("studio-glass", &[], CAP_TEXT_ICON, create_studio_glass);
+        add("ai-mascots", &[], CAP_TEXT_ICON, create_ai_mascots);
+        add("cat-shore", &[], CAP_TEXT_ICON, create_cat_shore);
+        add("persephone", &[], CAP_TEXT_ICON, create_persephone);
+        add(
+            "lull-focus",
+            &[],
+            ThemeCapabilities {
                 interactive_mouse: true,
                 interactive_keyboard: true,
                 uses_text_renderer: true,
                 audio_reactive: true,
                 icon_reactive: true,
             },
-            create: create_lull_focus,
-        });
+            create_lull_focus,
+        );
+
+        add("quietsnow", &[], CAP_STD_ICON, create_quiet_snow);
+        add("software-world", &[], CAP_STD_ICON, create_software_world);
+        add("neumorph", &[], CAP_STD_ICON, create_neumorph);
+        add("winter", &[], CAP_STD_ICON, create_winter);
         reg
     }
 
@@ -145,12 +343,25 @@ impl ThemeRegistry {
     }
 
     #[allow(dead_code)]
+    pub fn capabilities_for(&self, theme_id: &str) -> Option<ThemeCapabilities> {
+        self.find(theme_id).map(|d| d.capabilities)
+    }
+
+    #[allow(dead_code)]
     pub fn descriptor_count(&self) -> usize {
         self.descriptors.len()
     }
 
     pub fn loaded_count(&self) -> usize {
         self.active.len()
+    }
+
+    #[allow(dead_code)]
+    pub fn is_loaded(&self, theme_id: &str) -> bool {
+        let Some(canon) = self.canonical_id(theme_id) else {
+            return false;
+        };
+        self.active.contains_key(canon)
     }
 
     fn ensure_loaded_with<F>(&mut self, theme_id: &str, loader: F) -> Option<&mut Box<dyn ThemeRenderer>>
@@ -219,88 +430,6 @@ impl ThemeRegistry {
     }
 }
 
-struct CosmicEyeAdapter(CosmicEyeRenderer);
-impl ThemeRenderer for CosmicEyeAdapter {
-    fn id(&self) -> &'static str {
-        "cosmic-eye"
-    }
-    unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
-        self.0.render(ctx.gl, ctx.state);
-    }
-    unsafe fn destroy(&mut self, gl: &GlFns) {
-        self.0.destroy(gl);
-    }
-}
-unsafe fn create_cosmic_eye(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
-    Ok(Box::new(CosmicEyeAdapter(CosmicEyeRenderer::new(gl)?)))
-}
-
-struct AsciiLabAdapter(AsciiLabRenderer);
-impl ThemeRenderer for AsciiLabAdapter {
-    fn id(&self) -> &'static str {
-        "ascii-lab"
-    }
-    unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
-        self.0.render(ctx.gl, ctx.state);
-    }
-    unsafe fn destroy(&mut self, gl: &GlFns) {
-        self.0.destroy(gl);
-    }
-}
-unsafe fn create_ascii_lab(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
-    Ok(Box::new(AsciiLabAdapter(AsciiLabRenderer::new(gl)?)))
-}
-
-struct AsciiCatKnightAdapter(AsciiCatKnightRenderer);
-impl ThemeRenderer for AsciiCatKnightAdapter {
-    fn id(&self) -> &'static str {
-        "ascii-cat-knight"
-    }
-    unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
-        self.0.render(ctx.gl, ctx.state);
-    }
-    unsafe fn destroy(&mut self, gl: &GlFns) {
-        self.0.destroy(gl);
-    }
-}
-unsafe fn create_ascii_cat_knight(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
-    Ok(Box::new(AsciiCatKnightAdapter(AsciiCatKnightRenderer::new(
-        gl,
-    )?)))
-}
-
-struct TurkishFlagAdapter(TurkishFlagRenderer);
-impl ThemeRenderer for TurkishFlagAdapter {
-    fn id(&self) -> &'static str {
-        "turkish-flag"
-    }
-    unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
-        self.0.render(ctx.gl, ctx.state);
-    }
-    unsafe fn destroy(&mut self, gl: &GlFns) {
-        self.0.destroy(gl);
-    }
-}
-unsafe fn create_turkish_flag(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
-    Ok(Box::new(TurkishFlagAdapter(TurkishFlagRenderer::new(gl)?)))
-}
-
-struct LullFocusAdapter(LullFocusRenderer);
-impl ThemeRenderer for LullFocusAdapter {
-    fn id(&self) -> &'static str {
-        "lull-focus"
-    }
-    unsafe fn render(&mut self, ctx: &mut ThemeRenderCtx<'_>) {
-        self.0.render(ctx.gl, ctx.state, ctx.text);
-    }
-    unsafe fn destroy(&mut self, gl: &GlFns) {
-        self.0.destroy(gl);
-    }
-}
-unsafe fn create_lull_focus(gl: &GlFns) -> Result<Box<dyn ThemeRenderer>, String> {
-    Ok(Box::new(LullFocusAdapter(LullFocusRenderer::new(gl)?)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,20 +469,47 @@ mod tests {
     }
 
     #[test]
+    fn every_native_gl_theme_is_registered_or_impulse() {
+        let reg = ThemeRegistry::with_builtins();
+        assert_eq!(reg.descriptor_count(), 34);
+        assert_eq!(NATIVE_GL_THEMES.len(), 39);
+
+        let mut seen = HashSet::new();
+        for desc in &reg.descriptors {
+            assert!(seen.insert(desc.id.to_ascii_lowercase()), "duplicate descriptor id: {}", desc.id);
+            for &alias in desc.aliases {
+                assert!(seen.insert(alias.to_ascii_lowercase()), "duplicate alias: {alias}");
+            }
+        }
+
+        for &tid in NATIVE_GL_THEMES {
+            assert!(is_native_theme_id(tid));
+            if tid == "material-impulse" || tid == "material-impulse-gl" {
+                assert!(reg.find(tid).is_none());
+            } else {
+                assert!(
+                    reg.find(tid).is_some(),
+                    "missing ThemeRegistry entry for built-in theme: {tid}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn builtins_lookup_handles_canonical_aliases_and_case() {
         let reg = ThemeRegistry::with_builtins();
-        assert_eq!(reg.descriptor_count(), 5);
         assert_eq!(reg.canonical_id("cosmic-eye"), Some("cosmic-eye"));
         assert_eq!(reg.canonical_id("ASCII-CLOWNFISH"), Some("ascii-lab"));
         assert_eq!(reg.canonical_id("ascii-jellyfish"), Some("ascii-lab"));
         assert_eq!(reg.canonical_id("ascii-shark"), Some("ascii-lab"));
         assert_eq!(reg.canonical_id("ascii-lotus"), Some("ascii-lab"));
         assert_eq!(reg.canonical_id("turkish-flag"), Some("turkish-flag"));
+        assert_eq!(reg.canonical_id("papercut"), Some("papercut"));
         assert_eq!(reg.canonical_id("unknown-theme"), None);
 
-        let lull = reg.find("lull-focus").expect("lull-focus registered");
-        assert!(lull.capabilities.uses_text_renderer);
-        assert!(lull.capabilities.interactive_keyboard);
+        let lull = reg.capabilities_for("lull-focus").expect("lull-focus registered");
+        assert!(lull.uses_text_renderer);
+        assert!(lull.interactive_keyboard);
     }
 
     #[test]
@@ -411,6 +567,7 @@ mod tests {
         assert_eq!(MOCK_CREATES.load(Ordering::Relaxed), 1);
         assert_eq!(MOCK_RENDERS.load(Ordering::Relaxed), 2);
         assert_eq!(reg.loaded_count(), 1);
+        assert!(reg.is_loaded("mock-alias"));
 
         reg.evict_except_with("mock-alias", drop);
         assert_eq!(reg.loaded_count(), 1);

@@ -1,40 +1,12 @@
-use crate::ai_mascots::AiMascotsRenderer;
-use crate::aurora::AuroraRenderer;
-use crate::beach::BeachRenderer;
-use crate::cat_shore::CatShoreRenderer;
-use crate::claymorph::ClaymorphRenderer;
 use crate::custom_glsl::CustomGlslRenderer;
 use crate::custom_plugin::CustomPluginRenderer;
-use crate::eye_within_words::EyeWithinWordsRenderer;
-use crate::neobrutalism::NeobrutalismRenderer;
 use crate::gl::*;
-use crate::liquidglass::LiquidGlassRenderer;
-use crate::glade::GladeRenderer;
-use crate::istanbul::IstanbulRenderer;
-use crate::meadow::MeadowRenderer;
-use crate::neumorph::NeumorphRenderer;
-use crate::papercut::PapercutRenderer;
-use crate::persephone::PersephoneRenderer;
-use crate::desert::DesertRenderer;
-use crate::voxelcraft::VoxelcraftRenderer;
-use crate::pocket::PocketRenderer;
-use crate::polarnight::PolarNightRenderer;
-use crate::quiet_snow::QuietSnowRenderer;
-use crate::rift::RiftRenderer;
-use crate::roach::RoachRenderer;
-use crate::rosebrook::RosebrookRenderer;
 use crate::shaders::*;
-use crate::software_world::SoftwareWorldRenderer;
-use crate::solar_system::SolarSystemRenderer;
 use crate::state::*;
-use crate::strike::StrikeRenderer;
-use crate::studio_glass::StudioGlassRenderer;
 use crate::text::TextRenderer;
 use crate::theme_registry::{ThemeRenderCtx, ThemeRegistry};
 use crate::themes::resolve_shader_and_params;
-use crate::thinking_orbs::ThinkingOrbsRenderer;
 use crate::transition::{TransitionKind, TransitionPass};
-use crate::winter::WinterRenderer;
 use chrono::{DateTime, Datelike, Local, NaiveDate, Timelike};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -97,36 +69,6 @@ pub struct Renderer {
     blur_b: FboTex,
     art_tex: GLuint,
     text: TextRenderer,
-    studio_renderer: Option<StudioGlassRenderer>,
-    quiet_snow_renderer: Option<QuietSnowRenderer>,
-    papercut_renderer: Option<PapercutRenderer>,
-    voxelcraft_renderer: Option<VoxelcraftRenderer>,
-    desert_renderer: Option<DesertRenderer>,
-    claymorph_renderer: Option<ClaymorphRenderer>,
-    neobrutalism_renderer: Option<NeobrutalismRenderer>,
-    liquidglass_renderer: Option<LiquidGlassRenderer>,
-    zen_archipelago_renderer: Option<crate::zen_archipelago::ZenArchipelagoRenderer>,
-    software_world_renderer: Option<SoftwareWorldRenderer>,
-    meadow_renderer: Option<MeadowRenderer>,
-    beach_renderer: Option<BeachRenderer>,
-    aurora_renderer: Option<AuroraRenderer>,
-    glade_renderer: Option<GladeRenderer>,
-    rift_renderer: Option<RiftRenderer>,
-    strike_renderer: Option<StrikeRenderer>,
-    pocket_renderer: Option<PocketRenderer>,
-    roach_renderer: Option<RoachRenderer>,
-    rosebrook_renderer: Option<RosebrookRenderer>,
-    polarnight_renderer: Option<PolarNightRenderer>,
-    winter_renderer: Option<WinterRenderer>,
-    neumorph_renderer: Option<NeumorphRenderer>,
-    istanbul_renderer: Option<IstanbulRenderer>,
-    solar_system_renderer: Option<SolarSystemRenderer>,
-    thinking_orbs_renderer: Option<ThinkingOrbsRenderer>,
-    ai_mascots_renderer: Option<AiMascotsRenderer>,
-    cat_shore_renderer: Option<CatShoreRenderer>,
-    persephone_renderer: Option<PersephoneRenderer>,
-    eye_within_words_renderer: Option<EyeWithinWordsRenderer>,
-    eye_within_words_failed: bool,
     registry: ThemeRegistry,
     custom_glsl_renderer: Option<CustomGlslRenderer>,
     custom_plugin_renderer: Option<CustomPluginRenderer>,
@@ -173,36 +115,6 @@ impl Renderer {
             blur_b: FboTex::empty(),
             art_tex,
             text,
-            studio_renderer: None,
-            quiet_snow_renderer: None,
-            papercut_renderer: None,
-            voxelcraft_renderer: None,
-            desert_renderer: None,
-            claymorph_renderer: None,
-            neobrutalism_renderer: None,
-            liquidglass_renderer: None,
-            zen_archipelago_renderer: None,
-            software_world_renderer: None,
-            meadow_renderer: None,
-            beach_renderer: None,
-            aurora_renderer: None,
-            glade_renderer: None,
-            rift_renderer: None,
-            strike_renderer: None,
-            pocket_renderer: None,
-            roach_renderer: None,
-            rosebrook_renderer: None,
-            polarnight_renderer: None,
-            winter_renderer: None,
-            neumorph_renderer: None,
-            istanbul_renderer: None,
-            solar_system_renderer: None,
-            thinking_orbs_renderer: None,
-            ai_mascots_renderer: None,
-            cat_shore_renderer: None,
-            persephone_renderer: None,
-            eye_within_words_renderer: None,
-            eye_within_words_failed: false,
             registry: ThemeRegistry::with_builtins(),
             custom_glsl_renderer: None,
             custom_plugin_renderer: None,
@@ -215,93 +127,6 @@ impl Renderer {
     pub unsafe fn destroy(&mut self, gl: &GlFns) {
         for (_, prog) in self.theme_progs.drain() {
             if prog != 0 { (gl.DeleteProgram)(prog); }
-        }
-        if let Some(mut sr) = self.studio_renderer.take() {
-            sr.destroy(gl);
-        }
-        if let Some(mut qr) = self.quiet_snow_renderer.take() {
-            qr.destroy(gl);
-        }
-        if let Some(mut pr) = self.papercut_renderer.take() {
-            pr.destroy(gl);
-        }
-        if let Some(mut vr) = self.voxelcraft_renderer.take() {
-            vr.destroy(gl);
-        }
-        if let Some(mut dr) = self.desert_renderer.take() {
-            dr.destroy(gl);
-        }
-        if let Some(mut cr) = self.claymorph_renderer.take() {
-            cr.destroy(gl);
-        }
-        if let Some(mut nr) = self.neobrutalism_renderer.take() {
-            nr.destroy(gl);
-        }
-        if let Some(mut lg) = self.liquidglass_renderer.take() {
-            lg.destroy(gl);
-        }
-        if let Some(mut za) = self.zen_archipelago_renderer.take() {
-            za.destroy(gl);
-        }
-        if let Some(mut swr) = self.software_world_renderer.take() {
-            swr.destroy(gl);
-        }
-        if let Some(mut mr) = self.meadow_renderer.take() {
-            mr.destroy(gl);
-        }
-        if let Some(mut br) = self.beach_renderer.take() {
-            br.destroy(gl);
-        }
-        if let Some(mut ar) = self.aurora_renderer.take() {
-            ar.destroy(gl);
-        }
-        if let Some(mut gr) = self.glade_renderer.take() {
-            gr.destroy(gl);
-        }
-        if let Some(mut rr) = self.rift_renderer.take() {
-            rr.destroy(gl);
-        }
-        if let Some(mut sr) = self.strike_renderer.take() {
-            sr.destroy(gl);
-        }
-        if let Some(mut pr) = self.pocket_renderer.take() {
-            pr.destroy(gl);
-        }
-        if let Some(mut rr) = self.roach_renderer.take() {
-            rr.destroy(gl);
-        }
-        if let Some(mut rb) = self.rosebrook_renderer.take() {
-            rb.destroy(gl);
-        }
-        if let Some(mut pnr) = self.polarnight_renderer.take() {
-            pnr.destroy(gl);
-        }
-        if let Some(mut wr) = self.winter_renderer.take() {
-            wr.destroy(gl);
-        }
-        if let Some(mut nr) = self.neumorph_renderer.take() {
-            nr.destroy(gl);
-        }
-        if let Some(mut ir) = self.istanbul_renderer.take() {
-            ir.destroy(gl);
-        }
-        if let Some(mut ssr) = self.solar_system_renderer.take() {
-            ssr.destroy(gl);
-        }
-        if let Some(mut tor) = self.thinking_orbs_renderer.take() {
-            tor.destroy(gl);
-        }
-        if let Some(mut amr) = self.ai_mascots_renderer.take() {
-            amr.destroy(gl);
-        }
-        if let Some(mut csr) = self.cat_shore_renderer.take() {
-            csr.destroy(gl);
-        }
-        if let Some(mut pr) = self.persephone_renderer.take() {
-            pr.destroy(gl);
-        }
-        if let Some(mut er) = self.eye_within_words_renderer.take() {
-            er.destroy(gl);
         }
         self.registry.destroy_all(gl);
         if let Some(mut cgr) = self.custom_glsl_renderer.take() {
@@ -523,40 +348,9 @@ impl Renderer {
     /// Returns the number of currently instantiated per-theme sub-renderers.
     #[allow(dead_code)]
     pub fn loaded_renderer_count(&self) -> usize {
-        let flags = [
-            self.studio_renderer.is_some(),
-            self.quiet_snow_renderer.is_some(),
-            self.papercut_renderer.is_some(),
-            self.voxelcraft_renderer.is_some(),
-            self.desert_renderer.is_some(),
-            self.claymorph_renderer.is_some(),
-            self.neobrutalism_renderer.is_some(),
-            self.liquidglass_renderer.is_some(),
-            self.zen_archipelago_renderer.is_some(),
-            self.software_world_renderer.is_some(),
-            self.meadow_renderer.is_some(),
-            self.beach_renderer.is_some(),
-            self.aurora_renderer.is_some(),
-            self.glade_renderer.is_some(),
-            self.rift_renderer.is_some(),
-            self.strike_renderer.is_some(),
-            self.pocket_renderer.is_some(),
-            self.roach_renderer.is_some(),
-            self.rosebrook_renderer.is_some(),
-            self.polarnight_renderer.is_some(),
-            self.winter_renderer.is_some(),
-            self.neumorph_renderer.is_some(),
-            self.istanbul_renderer.is_some(),
-            self.solar_system_renderer.is_some(),
-            self.thinking_orbs_renderer.is_some(),
-            self.ai_mascots_renderer.is_some(),
-            self.cat_shore_renderer.is_some(),
-            self.persephone_renderer.is_some(),
-            self.eye_within_words_renderer.is_some(),
-            self.custom_glsl_renderer.is_some(),
-            self.custom_plugin_renderer.is_some(),
-        ];
-        flags.iter().filter(|&&b| b).count() + self.registry.loaded_count()
+        self.registry.loaded_count()
+            + usize::from(self.custom_glsl_renderer.is_some())
+            + usize::from(self.custom_plugin_renderer.is_some())
     }
 
     /// Destroys GPU resources (FBOs, textures, VAOs, programs) owned by inactive themes
@@ -577,35 +371,6 @@ impl Renderer {
             }
             evict_slot!(custom_plugin_renderer, st.is_custom_plugin_theme());
             evict_slot!(custom_glsl_renderer, st.is_custom_glsl_theme());
-            evict_slot!(studio_renderer, st.is_studio_glass_theme());
-            evict_slot!(quiet_snow_renderer, st.is_quiet_snow_theme());
-            evict_slot!(papercut_renderer, st.is_papercut_theme());
-            evict_slot!(voxelcraft_renderer, st.is_voxelcraft_theme());
-            evict_slot!(desert_renderer, st.is_desert_theme());
-            evict_slot!(claymorph_renderer, st.is_claymorph_theme());
-            evict_slot!(neobrutalism_renderer, st.is_neobrutalism_theme());
-            evict_slot!(liquidglass_renderer, st.is_liquidglass_theme());
-            evict_slot!(zen_archipelago_renderer, st.is_zen_archipelago_theme());
-            evict_slot!(software_world_renderer, st.is_software_world_theme());
-            evict_slot!(meadow_renderer, st.is_meadow_theme());
-            evict_slot!(beach_renderer, st.is_beach_theme());
-            evict_slot!(aurora_renderer, st.is_aurora_theme());
-            evict_slot!(glade_renderer, st.is_glade_theme());
-            evict_slot!(rift_renderer, st.is_rift_theme());
-            evict_slot!(strike_renderer, st.is_strike_theme());
-            evict_slot!(pocket_renderer, st.is_pocket_theme());
-            evict_slot!(roach_renderer, st.is_roach_theme());
-            evict_slot!(rosebrook_renderer, st.is_rosebrook_theme());
-            evict_slot!(polarnight_renderer, st.is_polarnight_theme());
-            evict_slot!(winter_renderer, st.is_winter_theme());
-            evict_slot!(neumorph_renderer, st.is_neumorph_theme());
-            evict_slot!(istanbul_renderer, st.is_istanbul_theme());
-            evict_slot!(solar_system_renderer, st.is_solar_system_theme());
-            evict_slot!(thinking_orbs_renderer, st.is_thinking_orbs_theme());
-            evict_slot!(ai_mascots_renderer, st.is_ai_mascots_theme());
-            evict_slot!(cat_shore_renderer, st.is_cat_shore_theme());
-            evict_slot!(persephone_renderer, st.is_persephone_theme());
-            evict_slot!(eye_within_words_renderer, st.is_eye_within_words_theme());
             self.registry.evict_except(gl, &st.theme_id);
 
             if !st.is_impulse_theme() {
@@ -827,337 +592,17 @@ impl Renderer {
                 return;
             }
         }
-        if st.is_studio_glass_theme() {
-            if self.studio_renderer.is_none() {
-                if let Ok(sr) = StudioGlassRenderer::new(gl) {
-                    self.studio_renderer = Some(sr);
-                }
-            }
-            if let Some(sr) = self.studio_renderer.as_mut() {
-                sr.render(gl, st, &mut self.text);
-                return;
-            }
-        }
-        if st.is_quiet_snow_theme() {
-            if self.quiet_snow_renderer.is_none() {
-                if let Ok(qr) = QuietSnowRenderer::new(gl) {
-                    self.quiet_snow_renderer = Some(qr);
-                }
-            }
-            if let Some(qr) = self.quiet_snow_renderer.as_mut() {
-                qr.render(gl, st, self.prog_blit);
-                return;
-            }
-        }
-        if st.is_voxelcraft_theme() {
-            if self.voxelcraft_renderer.is_none() {
-                if let Ok(vr) = VoxelcraftRenderer::new(gl) {
-                    self.voxelcraft_renderer = Some(vr);
-                }
-            }
-            if let Some(vr) = self.voxelcraft_renderer.as_mut() {
-                vr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_desert_theme() {
-            if self.desert_renderer.is_none() {
-                if let Ok(dr) = DesertRenderer::new(gl) {
-                    self.desert_renderer = Some(dr);
-                }
-            }
-            if let Some(dr) = self.desert_renderer.as_mut() {
-                dr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_papercut_theme() {
-            if self.papercut_renderer.is_none() {
-                if let Ok(pr) = PapercutRenderer::new(gl) {
-                    self.papercut_renderer = Some(pr);
-                }
-            }
-            if let Some(pr) = self.papercut_renderer.as_mut() {
-                pr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_claymorph_theme() {
-            if self.claymorph_renderer.is_none() {
-                if let Ok(cr) = ClaymorphRenderer::new(gl) {
-                    self.claymorph_renderer = Some(cr);
-                }
-            }
-            if let Some(cr) = self.claymorph_renderer.as_mut() {
-                cr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_neobrutalism_theme() {
-            if self.neobrutalism_renderer.is_none() {
-                if let Ok(nr) = NeobrutalismRenderer::new(gl) {
-                    self.neobrutalism_renderer = Some(nr);
-                }
-            }
-            if let Some(nr) = self.neobrutalism_renderer.as_mut() {
-                nr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_liquidglass_theme() {
-            if self.liquidglass_renderer.is_none() {
-                if let Ok(lg) = LiquidGlassRenderer::new(gl) {
-                    self.liquidglass_renderer = Some(lg);
-                }
-            }
-            if let Some(lg) = self.liquidglass_renderer.as_mut() {
-                lg.render(gl, st);
-                return;
-            }
-        }
-        if st.is_zen_archipelago_theme() {
-            if self.zen_archipelago_renderer.is_none() {
-                if let Ok(za) = crate::zen_archipelago::ZenArchipelagoRenderer::new(gl) {
-                    self.zen_archipelago_renderer = Some(za);
-                }
-            }
-            if let Some(za) = self.zen_archipelago_renderer.as_mut() {
-                za.render(gl, st);
-                return;
-            }
-        }
-        if st.is_software_world_theme() {
-            if self.software_world_renderer.is_none() {
-                if let Ok(swr) = SoftwareWorldRenderer::new(gl) {
-                    self.software_world_renderer = Some(swr);
-                }
-            }
-            if let Some(swr) = self.software_world_renderer.as_mut() {
-                swr.render(gl, st, self.prog_blit);
-                return;
-            }
-        }
-        if st.is_meadow_theme() {
-            if self.meadow_renderer.is_none() {
-                if let Ok(mr) = MeadowRenderer::new(gl) {
-                    self.meadow_renderer = Some(mr);
-                }
-            }
-            if let Some(mr) = self.meadow_renderer.as_mut() {
-                mr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_beach_theme() {
-            if self.beach_renderer.is_none() {
-                if let Ok(br) = BeachRenderer::new(gl) {
-                    self.beach_renderer = Some(br);
-                }
-            }
-            if let Some(br) = self.beach_renderer.as_mut() {
-                br.render(gl, st);
-                return;
-            }
-        }
-        if st.is_aurora_theme() {
-            if self.aurora_renderer.is_none() {
-                if let Ok(ar) = AuroraRenderer::new(gl) {
-                    self.aurora_renderer = Some(ar);
-                }
-            }
-            if let Some(ar) = self.aurora_renderer.as_mut() {
-                ar.render(gl, st);
-                return;
-            }
-        }
-        if st.is_glade_theme() {
-            if self.glade_renderer.is_none() {
-                if let Ok(gr) = GladeRenderer::new(gl) {
-                    self.glade_renderer = Some(gr);
-                }
-            }
-            if let Some(gr) = self.glade_renderer.as_mut() {
-                gr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_rift_theme() {
-            if self.rift_renderer.is_none() {
-                if let Ok(rr) = RiftRenderer::new(gl) {
-                    self.rift_renderer = Some(rr);
-                }
-            }
-            if let Some(rr) = self.rift_renderer.as_mut() {
-                rr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_strike_theme() {
-            if self.strike_renderer.is_none() {
-                if let Ok(sr) = StrikeRenderer::new(gl) {
-                    self.strike_renderer = Some(sr);
-                }
-            }
-            if let Some(sr) = self.strike_renderer.as_mut() {
-                sr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_pocket_theme() {
-            if self.pocket_renderer.is_none() {
-                if let Ok(pr) = PocketRenderer::new(gl) {
-                    self.pocket_renderer = Some(pr);
-                }
-            }
-            if let Some(pr) = self.pocket_renderer.as_mut() {
-                pr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_roach_theme() {
-            if self.roach_renderer.is_none() {
-                if let Ok(rr) = RoachRenderer::new(gl) {
-                    self.roach_renderer = Some(rr);
-                }
-            }
-            if let Some(rr) = self.roach_renderer.as_mut() {
-                rr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_polarnight_theme() {
-            if self.polarnight_renderer.is_none() {
-                if let Ok(pnr) = PolarNightRenderer::new(gl) {
-                    self.polarnight_renderer = Some(pnr);
-                }
-            }
-            if let Some(pnr) = self.polarnight_renderer.as_mut() {
-                pnr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_rosebrook_theme() {
-            if self.rosebrook_renderer.is_none() {
-                if let Ok(rr) = RosebrookRenderer::new(gl) {
-                    self.rosebrook_renderer = Some(rr);
-                }
-            }
-            if let Some(rr) = self.rosebrook_renderer.as_mut() {
-                rr.render(gl, st);
-                return;
-            }
-        }
-        if st.is_neumorph_theme() {
-            if self.neumorph_renderer.is_none() {
-                if let Ok(nr) = NeumorphRenderer::new(gl) {
-                    self.neumorph_renderer = Some(nr);
-                }
-            }
-            if let Some(nr) = self.neumorph_renderer.as_mut() {
-                nr.render(gl, st, self.prog_blit);
-                return;
-            }
-        }
-        if st.is_winter_theme() {
-            if self.winter_renderer.is_none() {
-                if let Ok(wr) = WinterRenderer::new(gl) {
-                    self.winter_renderer = Some(wr);
-                }
-            }
-            if let Some(wr) = self.winter_renderer.as_mut() {
-                wr.render(gl, st, self.prog_blit);
-                return;
-            }
-        }
-        if st.is_istanbul_theme() {
-            if self.istanbul_renderer.is_none() {
-                if let Ok(ir) = IstanbulRenderer::new(gl) {
-                    self.istanbul_renderer = Some(ir);
-                }
-            }
-            if let Some(ir) = self.istanbul_renderer.as_mut() {
-                ir.render(gl, st);
-                return;
-            }
-        }
-        if st.is_solar_system_theme() {
-            if self.solar_system_renderer.is_none() {
-                if let Ok(ssr) = SolarSystemRenderer::new(gl) {
-                    self.solar_system_renderer = Some(ssr);
-                }
-            }
-            if let Some(ssr) = self.solar_system_renderer.as_mut() {
-                ssr.render(gl, st);
-                self.draw_solar_orbit_pause_button(gl, st);
-                return;
-            }
-        }
-        if st.is_thinking_orbs_theme() {
-            if self.thinking_orbs_renderer.is_none() {
-                if let Ok(tor) = ThinkingOrbsRenderer::new(gl) {
-                    self.thinking_orbs_renderer = Some(tor);
-                }
-            }
-            if let Some(tor) = self.thinking_orbs_renderer.as_mut() {
-                tor.render(gl, st);
-                return;
-            }
-        }
-        if st.is_ai_mascots_theme() {
-            if self.ai_mascots_renderer.is_none() {
-                if let Ok(amr) = AiMascotsRenderer::new(gl) {
-                    self.ai_mascots_renderer = Some(amr);
-                }
-            }
-            if let Some(amr) = self.ai_mascots_renderer.as_mut() {
-                amr.render(gl, st, &mut self.text);
-                return;
-            }
-        }
-        if st.is_cat_shore_theme() {
-            if self.cat_shore_renderer.is_none() {
-                if let Ok(csr) = CatShoreRenderer::new(gl) {
-                    self.cat_shore_renderer = Some(csr);
-                }
-            }
-            if let Some(csr) = self.cat_shore_renderer.as_mut() {
-                csr.render(gl, st, &mut self.text);
-                return;
-            }
-        }
-        if st.is_persephone_theme() {
-            if self.persephone_renderer.is_none() {
-                if let Ok(pr) = PersephoneRenderer::new(gl) {
-                    self.persephone_renderer = Some(pr);
-                }
-            }
-            if let Some(pr) = self.persephone_renderer.as_mut() {
-                pr.render(gl, st, &mut self.text);
-                return;
-            }
-        }
-        if st.is_eye_within_words_theme() {
-            if self.eye_within_words_renderer.is_none() && !self.eye_within_words_failed {
-                match EyeWithinWordsRenderer::new(gl) {
-                    Ok(er) => self.eye_within_words_renderer = Some(er),
-                    Err(err) => {
-                        eprintln!("DiyarDeskGl: eye-within-words init failed: {err}");
-                        self.eye_within_words_failed = true;
-                    }
-                }
-            }
-            if let Some(er) = self.eye_within_words_renderer.as_mut() {
-                er.render(gl, st);
-                return;
-            }
-        }
         let active_id = st.theme_id.clone();
         let mut rctx = ThemeRenderCtx {
             gl,
             state: st,
             text: &mut self.text,
+            prog_blit: self.prog_blit,
         };
         if self.registry.try_render(&active_id, &mut rctx) {
+            if st.is_solar_system_theme() {
+                self.draw_solar_orbit_pause_button(gl, st);
+            }
             return;
         }
         if !st.is_impulse_theme() {
@@ -2280,35 +1725,37 @@ mod tests {
             st.theme_id = "papercut".to_string();
             renderer.render(&gl, &mut st);
             assert_eq!(renderer.loaded_renderer_count(), 1);
-            assert!(renderer.papercut_renderer.is_some());
+            assert!(renderer.registry.is_loaded("papercut"));
 
             // 2. Switch to Desert -> Papercut must be evicted
             st.theme_id = "desert".to_string();
             renderer.render(&gl, &mut st);
             assert_eq!(renderer.loaded_renderer_count(), 1);
-            assert!(renderer.papercut_renderer.is_none());
-            assert!(renderer.desert_renderer.is_some());
+            assert!(!renderer.registry.is_loaded("papercut"));
+            assert!(renderer.registry.is_loaded("desert"));
 
             // 3. Switch to Impulse -> Desert evicted, scene_fbo allocated
             st.theme_id = "material-impulse-gl".to_string();
             renderer.render(&gl, &mut st);
             assert_eq!(renderer.loaded_renderer_count(), 0);
-            assert!(renderer.desert_renderer.is_none());
+            assert!(!renderer.registry.is_loaded("desert"));
             assert_ne!(renderer.scene_fbo.fbo, 0);
 
-            // 4b. Switch to registry-managed Turkish Flag -> Papercut evicted
+            // 4b. Switch to registry-managed Turkish Flag -> Impulse FBOs destroyed
             st.theme_id = "turkish-flag".to_string();
             renderer.render(&gl, &mut st);
             assert_eq!(renderer.loaded_renderer_count(), 1);
             assert_eq!(renderer.registry.loaded_count(), 1);
-            assert!(renderer.papercut_renderer.is_none());
+            assert!(renderer.registry.is_loaded("turkish-flag"));
+            assert!(!renderer.registry.is_loaded("papercut"));
 
             // 4c. Switch back to Papercut -> Turkish Flag evicted from ThemeRegistry
             st.theme_id = "papercut".to_string();
             renderer.render(&gl, &mut st);
             assert_eq!(renderer.loaded_renderer_count(), 1);
-            assert_eq!(renderer.registry.loaded_count(), 0);
-            assert!(renderer.papercut_renderer.is_some());
+            assert_eq!(renderer.registry.loaded_count(), 1);
+            assert!(renderer.registry.is_loaded("papercut"));
+            assert!(!renderer.registry.is_loaded("turkish-flag"));
             assert_eq!(renderer.scene_fbo.fbo, 0);
             assert_eq!(renderer.blur_a.fbo, 0);
             assert_eq!(renderer.blur_b.fbo, 0);

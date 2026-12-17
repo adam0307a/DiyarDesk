@@ -67,47 +67,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::HWND;
 
-pub const NATIVE_GL_THEMES: &[&str] = &[
-    "material-impulse-gl",
-    "material-impulse",
-    "liquidglass",
-    "thinking-orbs",
-    "solar-system",
-    "studio-glass",
-    "beach",
-    "meadow",
-    "desert",
-    "rosebrook",
-    "glade",
-    "zen-archipelago",
-    "aurora",
-    "polarnight",
-    "quietsnow",
-    "winter",
-    "neumorph",
-    "claymorph",
-    "neobrutalism",
-    "voxelcraft",
-    "papercut",
-    "istanbul",
-    "software-world",
-    "rift",
-    "strike",
-    "pocket",
-    "roach",
-    "ai-mascots",
-    "cat-shore",
-    "persephone",
-    "eye-within-words",
-    "cosmic-eye",
-    "ascii-clownfish",
-    "ascii-jellyfish",
-    "ascii-shark",
-    "ascii-lotus",
-    "ascii-cat-knight",
-    "turkish-flag",
-    "lull-focus",
-];
+pub use theme_registry::NATIVE_GL_THEMES;
 
 fn apply_low_mode_to_state(st: &mut AppState, is_low: bool) {
     st.low_mode = is_low;
@@ -163,8 +123,7 @@ pub unsafe extern "C" fn ddgl_is_native_theme(theme_id: *const c_char) -> i32 {
     let Ok(id) = CStr::from_ptr(theme_id).to_str() else {
         return 0;
     };
-    let clean = id.trim();
-    if NATIVE_GL_THEMES.iter().any(|t| t.eq_ignore_ascii_case(clean)) {
+    if theme_registry::is_native_theme_id(id) {
         1
     } else {
         0
