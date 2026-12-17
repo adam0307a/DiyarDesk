@@ -61,13 +61,20 @@ def test_should_use_native_gl_routing_preserves_html_css_js_support():
 
 def test_settings_store_persists_rust_opengl(tmp_path: Path):
     store = SettingsStore(directory=tmp_path)
-    assert store.rust_opengl is False
-    store.rust_opengl = True
+    assert store.rust_opengl is True
+    store.rust_opengl = False
     store.save()
 
     reloaded = SettingsStore(directory=tmp_path)
     reloaded.load()
-    assert reloaded.rust_opengl is True
+    assert reloaded.rust_opengl is False
+
+    reloaded.rust_opengl = True
+    reloaded.save()
+
+    reloaded2 = SettingsStore(directory=tmp_path)
+    reloaded2.load()
+    assert reloaded2.rust_opengl is True
 
 
 def test_ctl_parses_rust_gl_subcommand():

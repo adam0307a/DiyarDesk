@@ -191,7 +191,7 @@ static class Settings
     public static int PlaylistIntervalMin = 30;
     public static bool SystemBridge = false;
     public static bool PreferMpv = false;
-    public static bool RustOpenGl = false;
+    public static bool RustOpenGl = true;
     public static bool WelcomeDismissed = false;
     public static bool FocusRulesEnabled = false;
     public static string FocusRuleApps = "obs64.exe, blender.exe, valorant.exe, cs2.exe";

@@ -192,7 +192,7 @@ class SettingsStore:
         self.playlist_themes: list[str] = []
         self.system_bridge: bool = False
         self.prefer_mpv: bool = False
-        self.rust_opengl: bool = False
+        self.rust_opengl: bool = True
         self._lock = threading.Lock()
 
     def load(self) -> None:
@@ -276,7 +276,7 @@ class SettingsStore:
             self.playlist_themes = []
             self.system_bridge = False
             self.prefer_mpv = False
-            self.rust_opengl = False
+            self.rust_opengl = True
 
     def save(self) -> None:
         with self._lock:
