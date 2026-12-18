@@ -214,6 +214,66 @@ static class Settings
     public static bool CaelestiaWinKey = true;
     public static string CaelestiaWsHotkey = "alt";
     public static readonly string[] ValidCaelestiaWsHotkeys = { "alt", "altshift", "ctrlaltf", "off" };
+    public static bool Ml4wShell = false;
+    public static string Ml4wScheme = "ml4w";
+    public static double Ml4wOpacity = 0.78;
+    public static bool Ml4wBlur = true;
+    public static bool Ml4wTransparentBorder = false;
+    public static bool Ml4wUpdateThemeFromWallpaper = false;
+    public static bool Ml4wBlueLight = false;
+    public static bool Ml4wShowTopBar = true;
+    public static bool Ml4wBarAutohide = false;
+    public static bool Ml4wReserveTopSpace = false;
+    public static bool Ml4wShowDock = true;
+    public static bool Ml4wDockAutohide = false;
+    public static bool Ml4wDockSmartHide = true;
+    public static bool Ml4wHyprGaps = false;
+    public static bool Ml4wHyprAutoTile = false;
+    public static int Ml4wHyprOuterGap = 14;
+    public static int Ml4wHyprInnerGap = 10;
+    public static string Ml4wWsTransition = "slide";
+    public static readonly string[] ValidMl4wWsTransitions = { "slide", "slidevert", "zoom", "fade", "off" };
+    public static bool Ml4wBarCompact = false;
+    public static string Ml4wWallpaperFolder = "";
+    public static string Ml4wPinnedApps = "";
+    public static bool AmbxstShell = false;
+    public static string AmbxstPreset = "ambxst";
+    public static string AmbxstBarPos = "top";
+    public static readonly string[] ValidAmbxstBarPos = { "top", "bottom", "left", "right" };
+    public static string AmbxstBarStyle = "attached";
+    public static string AmbxstPillStyle = "default";
+    public static bool AmbxstDockIntegrated = false;
+    public static bool AmbxstShowBar = true;
+    public static bool AmbxstBarAutohide = false;
+    public static bool AmbxstReserveSpace = false;
+    public static bool AmbxstShowDock = true;
+    public static bool AmbxstDockAutohide = false;
+    public static bool AmbxstDockSmartHide = true;
+    public static bool AmbxstShowNotch = true;
+    public static bool AmbxstNotchAutohide = true;
+    public static bool AmbxstShowWidgets = false;
+    public static bool AmbxstUse12h = false;
+    public static bool AmbxstOled = false;
+    public static bool AmbxstLight = false;
+    public static bool AmbxstTint = false;
+    public static double AmbxstOpacity = 0.94;
+    public static bool AmbxstFocusFollowsMouse = true;
+
+    public static int ClampMl4wOuterGap(int v)
+    {
+        return Math.Max(0, Math.Min(48, v));
+    }
+
+    public static int ClampMl4wInnerGap(int v)
+    {
+        return Math.Max(0, Math.Min(32, v));
+    }
+
+    public static double ClampMl4wOpacity(double v)
+    {
+        if (double.IsNaN(v) || double.IsInfinity(v)) return 0.78;
+        return Math.Max(0.20, Math.Min(1.0, v));
+    }
 
     public static List<Dictionary<string, object>> SanitizeVirtualIcons(object raw)
     {
@@ -355,6 +415,76 @@ static class Settings
                 string ws = ((string)v).Trim().ToLowerInvariant();
                 if (Array.IndexOf(ValidCaelestiaWsHotkeys, ws) >= 0) CaelestiaWsHotkey = ws;
             }
+            if (root.TryGetValue("ml4wShell", out v) && v is bool) Ml4wShell = (bool)v;
+            if (root.TryGetValue("ml4wScheme", out v) && v is string && !string.IsNullOrEmpty((string)v)) Ml4wScheme = ((string)v).Trim().ToLowerInvariant();
+            if (root.TryGetValue("ml4wOpacity", out v) && v != null)
+            {
+                try { Ml4wOpacity = ClampMl4wOpacity(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+            }
+            if (root.TryGetValue("ml4wBlur", out v) && v is bool) Ml4wBlur = (bool)v;
+            if (root.TryGetValue("ml4wTransparentBorder", out v) && v is bool) Ml4wTransparentBorder = (bool)v;
+            if (root.TryGetValue("ml4wUpdateThemeFromWallpaper", out v) && v is bool) Ml4wUpdateThemeFromWallpaper = (bool)v;
+            if (root.TryGetValue("ml4wBlueLight", out v) && v is bool) Ml4wBlueLight = (bool)v;
+            if (root.TryGetValue("ml4wShowTopBar", out v) && v is bool) Ml4wShowTopBar = (bool)v;
+            if (root.TryGetValue("ml4wBarAutohide", out v) && v is bool) Ml4wBarAutohide = (bool)v;
+            if (root.TryGetValue("ml4wReserveTopSpace", out v) && v is bool) Ml4wReserveTopSpace = (bool)v;
+            if (root.TryGetValue("ml4wShowDock", out v) && v is bool) Ml4wShowDock = (bool)v;
+            if (root.TryGetValue("ml4wDockAutohide", out v) && v is bool) Ml4wDockAutohide = (bool)v;
+            if (root.TryGetValue("ml4wDockSmartHide", out v) && v is bool) Ml4wDockSmartHide = (bool)v;
+            if (root.TryGetValue("ml4wHyprGaps", out v) && v is bool) Ml4wHyprGaps = (bool)v;
+            if (root.TryGetValue("ml4wHyprAutoTile", out v) && v is bool) Ml4wHyprAutoTile = (bool)v;
+            if (root.TryGetValue("ml4wHyprOuterGap", out v) && v != null)
+            {
+                try { Ml4wHyprOuterGap = ClampMl4wOuterGap(Convert.ToInt32(v, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+            }
+            if (root.TryGetValue("ml4wHyprInnerGap", out v) && v != null)
+            {
+                try { Ml4wHyprInnerGap = ClampMl4wInnerGap(Convert.ToInt32(v, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+            }
+            if (root.TryGetValue("ml4wWsTransition", out v) && v is string)
+            {
+                string wst = ((string)v).Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidMl4wWsTransitions, wst) >= 0) Ml4wWsTransition = wst;
+            }
+            if (root.TryGetValue("ml4wBarCompact", out v) && v is bool) Ml4wBarCompact = (bool)v;
+            if (root.TryGetValue("ml4wWallpaperFolder", out v) && v is string) Ml4wWallpaperFolder = (string)v;
+            if (root.TryGetValue("ml4wPinnedApps", out v) && v is string) Ml4wPinnedApps = (string)v;
+            if (root.TryGetValue("ambxstShell", out v) && v is bool) AmbxstShell = (bool)v;
+            if (root.TryGetValue("ambxstPreset", out v) && v is string && !string.IsNullOrEmpty((string)v)) AmbxstPreset = ((string)v).Trim().ToLowerInvariant();
+            if (root.TryGetValue("ambxstBarPos", out v) && v is string)
+            {
+                string bp = ((string)v).Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidAmbxstBarPos, bp) >= 0) AmbxstBarPos = bp;
+            }
+            if (root.TryGetValue("ambxstBarStyle", out v) && v is string)
+            {
+                string bs = ((string)v).Trim().ToLowerInvariant();
+                if (bs == "attached" || bs == "floating") AmbxstBarStyle = bs;
+            }
+            if (root.TryGetValue("ambxstPillStyle", out v) && v is string)
+            {
+                string ps = ((string)v).Trim().ToLowerInvariant();
+                if (ps == "default" || ps == "squished") AmbxstPillStyle = ps;
+            }
+            if (root.TryGetValue("ambxstDockIntegrated", out v) && v is bool) AmbxstDockIntegrated = (bool)v;
+            if (root.TryGetValue("ambxstShowBar", out v) && v is bool) AmbxstShowBar = (bool)v;
+            if (root.TryGetValue("ambxstBarAutohide", out v) && v is bool) AmbxstBarAutohide = (bool)v;
+            if (root.TryGetValue("ambxstReserveSpace", out v) && v is bool) AmbxstReserveSpace = (bool)v;
+            if (root.TryGetValue("ambxstShowDock", out v) && v is bool) AmbxstShowDock = (bool)v;
+            if (root.TryGetValue("ambxstDockAutohide", out v) && v is bool) AmbxstDockAutohide = (bool)v;
+            if (root.TryGetValue("ambxstDockSmartHide", out v) && v is bool) AmbxstDockSmartHide = (bool)v;
+            if (root.TryGetValue("ambxstShowNotch", out v) && v is bool) AmbxstShowNotch = (bool)v;
+            if (root.TryGetValue("ambxstNotchAutohide", out v) && v is bool) AmbxstNotchAutohide = (bool)v;
+            if (root.TryGetValue("ambxstShowWidgets", out v) && v is bool) AmbxstShowWidgets = (bool)v;
+            if (root.TryGetValue("ambxstUse12h", out v) && v is bool) AmbxstUse12h = (bool)v;
+            if (root.TryGetValue("ambxstOled", out v) && v is bool) AmbxstOled = (bool)v;
+            if (root.TryGetValue("ambxstLight", out v) && v is bool) AmbxstLight = (bool)v;
+            if (root.TryGetValue("ambxstTint", out v) && v is bool) AmbxstTint = (bool)v;
+            if (root.TryGetValue("ambxstOpacity", out v) && v != null)
+            {
+                try { AmbxstOpacity = ClampMl4wOpacity(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+            }
+            if (root.TryGetValue("ambxstFocusFollowsMouse", out v) && v is bool) AmbxstFocusFollowsMouse = (bool)v;
             Log.Write("已读取设置：主题 " + Theme);
         }
         catch (Exception ex) { Log.Write("读取设置失败（将使用默认值）：" + ex.Message); }
@@ -395,7 +525,49 @@ static class Settings
                 "caelestiaAppBar", CaelestiaAppBar,
                 "caelestiaHideTaskbar", CaelestiaHideTaskbar,
                 "caelestiaWinKey", CaelestiaWinKey,
-                "caelestiaWsHotkey", CaelestiaWsHotkey)));
+                "caelestiaWsHotkey", CaelestiaWsHotkey,
+                "ml4wShell", Ml4wShell,
+                "ml4wScheme", Ml4wScheme,
+                "ml4wOpacity", Ml4wOpacity,
+                "ml4wBlur", Ml4wBlur,
+                "ml4wTransparentBorder", Ml4wTransparentBorder,
+                "ml4wUpdateThemeFromWallpaper", Ml4wUpdateThemeFromWallpaper,
+                "ml4wBlueLight", Ml4wBlueLight,
+                "ml4wShowTopBar", Ml4wShowTopBar,
+                "ml4wBarAutohide", Ml4wBarAutohide,
+                "ml4wReserveTopSpace", Ml4wReserveTopSpace,
+                "ml4wShowDock", Ml4wShowDock,
+                "ml4wDockAutohide", Ml4wDockAutohide,
+                "ml4wDockSmartHide", Ml4wDockSmartHide,
+                "ml4wHyprGaps", Ml4wHyprGaps,
+                "ml4wHyprAutoTile", Ml4wHyprAutoTile,
+                "ml4wHyprOuterGap", Ml4wHyprOuterGap,
+                "ml4wHyprInnerGap", Ml4wHyprInnerGap,
+                "ml4wWsTransition", Ml4wWsTransition,
+                "ml4wBarCompact", Ml4wBarCompact,
+                "ml4wWallpaperFolder", Ml4wWallpaperFolder,
+                "ml4wPinnedApps", Ml4wPinnedApps,
+                "ambxstShell", AmbxstShell,
+                "ambxstPreset", AmbxstPreset,
+                "ambxstBarPos", AmbxstBarPos,
+                "ambxstBarStyle", AmbxstBarStyle,
+                "ambxstPillStyle", AmbxstPillStyle,
+                "ambxstDockIntegrated", AmbxstDockIntegrated,
+                "ambxstShowBar", AmbxstShowBar,
+                "ambxstBarAutohide", AmbxstBarAutohide,
+                "ambxstReserveSpace", AmbxstReserveSpace,
+                "ambxstShowDock", AmbxstShowDock,
+                "ambxstDockAutohide", AmbxstDockAutohide,
+                "ambxstDockSmartHide", AmbxstDockSmartHide,
+                "ambxstShowNotch", AmbxstShowNotch,
+                "ambxstNotchAutohide", AmbxstNotchAutohide,
+                "ambxstShowWidgets", AmbxstShowWidgets,
+                "ambxstUse12h", AmbxstUse12h,
+                "ambxstOled", AmbxstOled,
+                "ambxstLight", AmbxstLight,
+                "ambxstTint", AmbxstTint,
+                "ambxstOpacity", AmbxstOpacity,
+                "ambxstFocusFollowsMouse", AmbxstFocusFollowsMouse)));
         }
         catch (Exception ex) { Log.Write("保存设置失败：" + ex.Message); }
     }
@@ -605,7 +777,7 @@ class HostContext : ApplicationContext
 
     readonly string pageDir;
     readonly NotifyIcon tray;
-    readonly MenuItem pauseItem, switcherItem, caelestiaItem, nextThemeItem, lowModeItem, rustGlItem, autoStartItem, saveIconsItem, restoreIconsItem, settingsItem, reloadItem, exitItem;
+    readonly MenuItem pauseItem, switcherItem, caelestiaItem, ml4wItem, ml4wSidebarItem, ambxstItem, ambxstDashItem, nextThemeItem, lowModeItem, rustGlItem, autoStartItem, saveIconsItem, restoreIconsItem, settingsItem, reloadItem, exitItem;
     readonly System.Windows.Forms.Timer watch;
     readonly EventWaitHandle exitEvent, menuEvent, settingsEvent;
     readonly HotkeyWindow hotkey = new HotkeyWindow();
@@ -627,6 +799,8 @@ class HostContext : ApplicationContext
     ThemeSwitcherOverlay themeSwitcher;
 #if HAS_WPF_VIDEO
     CaelestiaShellWindow caelestiaShell;
+    Ml4wShellWindow ml4wShell;
+    AmbxstShellWindow ambxstShell;
 #endif
     DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
     DateTime lastPlaylistSwitch = DateTime.UtcNow, lastEnvPush = DateTime.MinValue, lastRulePoll = DateTime.MinValue;
@@ -662,6 +836,11 @@ class HostContext : ApplicationContext
         bool csDashOk = hotkey.Register(7, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.D);
         bool csSessOk = hotkey.Register(8, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.P);
         bool csUtilOk = hotkey.Register(9, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.U);
+        bool mlToggleOk = hotkey.Register(15, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.M);
+        bool mlSideOk = hotkey.Register(16, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.S);
+        bool mlWpOk = hotkey.Register(17, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.W);
+        bool axToggleOk = hotkey.Register(18, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.A);
+        bool axNotchOk = hotkey.Register(19, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Keys.N);
         hotkey.PressedId += delegate(int hid)
         {
             if (hid == 1) ShowMenu();
@@ -669,15 +848,22 @@ class HostContext : ApplicationContext
             else if (hid == 3) StepThemeWithOsd(1);
             else if (hid == 4) StepThemeWithOsd(-1);
             else if (hid == 5) SetCaelestiaShell(!Settings.CaelestiaShell);
-            else if (hid == 6) OpenCaelestiaDrawer("launcher");
-            else if (hid == 7) OpenCaelestiaDrawer("dashboard");
-            else if (hid == 8) OpenCaelestiaDrawer("session");
-            else if (hid == 9) OpenCaelestiaDrawer("utilities");
+            else if (hid == 6) { if (Settings.AmbxstShell) OpenAmbxstPanel("launcher"); else if (Settings.Ml4wShell) OpenMl4wPanel("launcher"); else OpenCaelestiaDrawer("launcher"); }
+            else if (hid == 7) { if (Settings.AmbxstShell) OpenAmbxstPanel("home"); else if (Settings.Ml4wShell) OpenMl4wPanel("dock"); else OpenCaelestiaDrawer("dashboard"); }
+            else if (hid == 8) { if (Settings.AmbxstShell) OpenAmbxstPanel("power"); else if (Settings.Ml4wShell) OpenMl4wPanel("power"); else OpenCaelestiaDrawer("session"); }
+            else if (hid == 9) { if (Settings.AmbxstShell) OpenAmbxstPanel("themes"); else if (Settings.Ml4wShell) OpenMl4wPanel("wallpaper"); else OpenCaelestiaDrawer("utilities"); }
             else if (hid >= 10 && hid <= 14) SwitchCaelestiaWorkspace(hid - 10);
+            else if (hid == 15) SetMl4wShell(!Settings.Ml4wShell);
+            else if (hid == 16) OpenMl4wPanel("sidebar");
+            else if (hid == 17) OpenMl4wPanel("wallpaper");
+            else if (hid == 18) SetAmbxstShell(!Settings.AmbxstShell);
+            else if (hid == 19) OpenAmbxstPanel("home");
         };
         Log.Write(hotkeyOk ? "快捷键 Ctrl+Alt+H 已注册" : "快捷键 Ctrl+Alt+H 注册失败（可能被其他程序占用）");
         Log.Write("Kısayollar: Ctrl+Alt+T=" + swHotkeyOk + ", Ctrl+Alt+Right=" + nextHotkeyOk + ", Ctrl+Alt+Left=" + prevHotkeyOk
-            + ", Caelestia(C/Space/D/P/U)=" + csHotkeyOk + "/" + csLaunchOk + "/" + csDashOk + "/" + csSessOk + "/" + csUtilOk);
+            + ", Caelestia(C/Space/D/P/U)=" + csHotkeyOk + "/" + csLaunchOk + "/" + csDashOk + "/" + csSessOk + "/" + csUtilOk
+            + ", ML4W(M/S/W)=" + mlToggleOk + "/" + mlSideOk + "/" + mlWpOk
+            + ", Ambxst(A/N)=" + axToggleOk + "/" + axNotchOk);
 
         pauseItem = new MenuItem(I18n.T("trayPause"), delegate
         {
@@ -688,8 +874,20 @@ class HostContext : ApplicationContext
         switcherItem = new MenuItem(I18n.Ui("trayThemeSwitcher"), delegate { ToggleThemeSwitcher(); });
         caelestiaItem = new MenuItem(I18n.Ui("trayCaelestiaShell"), delegate { SetCaelestiaShell(!Settings.CaelestiaShell); });
         caelestiaItem.Checked = Settings.CaelestiaShell;
+        ml4wItem = new MenuItem(I18n.Ui("trayMl4wShell"), delegate { SetMl4wShell(!Settings.Ml4wShell); });
+        ml4wItem.Checked = Settings.Ml4wShell;
+        ml4wSidebarItem = new MenuItem(I18n.Ui("ml4wShell") + ": " + I18n.Ui("ml4wOpenSidebar") + " (Ctrl+Alt+S)", delegate { OpenMl4wPanel("sidebar"); });
+        ml4wSidebarItem.Visible = Settings.Ml4wShell;
+        ambxstItem = new MenuItem(I18n.Ui("trayAmbxstShell"), delegate { SetAmbxstShell(!Settings.AmbxstShell); });
+        ambxstItem.Checked = Settings.AmbxstShell;
+        ambxstDashItem = new MenuItem(I18n.Ui("ambxstShell") + ": " + I18n.Ui("ambxstOpenHome") + " (Ctrl+Alt+N)", delegate { OpenAmbxstPanel("home"); });
+        ambxstDashItem.Visible = Settings.AmbxstShell;
 #if !HAS_WPF_VIDEO
         caelestiaItem.Enabled = false;
+        ml4wItem.Enabled = false;
+        ml4wSidebarItem.Visible = false;
+        ambxstItem.Enabled = false;
+        ambxstDashItem.Visible = false;
 #endif
         nextThemeItem = new MenuItem(I18n.Ui("trayNextTheme"), delegate { StepThemeWithOsd(1); });
         lowModeItem = new MenuItem(I18n.T("trayLowMode"), delegate { SetLowMode(!Settings.LowMode); });
@@ -736,6 +934,10 @@ class HostContext : ApplicationContext
             settingsItem,
             switcherItem,
             caelestiaItem,
+            ml4wItem,
+            ml4wSidebarItem,
+            ambxstItem,
+            ambxstDashItem,
             pauseItem,
             nextThemeItem,
             lowModeItem,
@@ -774,6 +976,8 @@ class HostContext : ApplicationContext
         };
         StartForm();
         if (Settings.CaelestiaShell) SetCaelestiaShell(true);
+        else if (Settings.Ml4wShell) SetMl4wShell(true);
+        else if (Settings.AmbxstShell) SetAmbxstShell(true);
         if (!string.IsNullOrEmpty(startupPreset))
         {
             string appliedName, applyErr;
@@ -789,6 +993,10 @@ class HostContext : ApplicationContext
         settingsItem.Text = I18n.T("traySettings");
         if (switcherItem != null) switcherItem.Text = I18n.Ui("trayThemeSwitcher");
         if (caelestiaItem != null) caelestiaItem.Text = I18n.Ui("trayCaelestiaShell");
+        if (ml4wItem != null) ml4wItem.Text = I18n.Ui("trayMl4wShell");
+        if (ml4wSidebarItem != null) ml4wSidebarItem.Text = I18n.Ui("ml4wShell") + ": " + I18n.Ui("ml4wOpenSidebar") + " (Ctrl+Alt+S)";
+        if (ambxstItem != null) ambxstItem.Text = I18n.Ui("trayAmbxstShell");
+        if (ambxstDashItem != null) ambxstDashItem.Text = I18n.Ui("ambxstShell") + ": " + I18n.Ui("ambxstOpenHome") + " (Ctrl+Alt+N)";
         pauseItem.Text = I18n.T("trayPause");
         if (nextThemeItem != null) nextThemeItem.Text = I18n.Ui("trayNextTheme");
         lowModeItem.Text = I18n.T("trayLowMode");
@@ -1302,6 +1510,8 @@ class HostContext : ApplicationContext
         if (nativeSettingsWin != null && !nativeSettingsWin.IsDisposed) nativeSettingsWin.SelectThemeUi(id);
 #if HAS_WPF_VIDEO
         if (caelestiaShell != null) caelestiaShell.NotifyWallpaperChanged(id);
+        if (ml4wShell != null) ml4wShell.NotifyWallpaperChanged(id, null);
+        if (ambxstShell != null) ambxstShell.NotifyWallpaperChanged(id, null);
 #endif
         Log.Write("切换主题：" + id);
         return true;
@@ -1354,7 +1564,157 @@ class HostContext : ApplicationContext
                 "transitionDuration", Settings.TransitionDuration,
                 "caelestiaShell", Settings.CaelestiaShell,
                 "caelestiaScheme", Settings.CaelestiaScheme,
+                "ml4wShell", Settings.Ml4wShell,
+                "ml4wScheme", Settings.Ml4wScheme,
+                "ambxstShell", Settings.AmbxstShell,
+                "ambxstPreset", Settings.AmbxstPreset,
+                "ambxstBarPos", Settings.AmbxstBarPos,
                 "message", "theme=" + Settings.Theme + " rustOpenGl=" + Settings.RustOpenGl + " ownWebView2=" + wvCount + " nativeSettings=" + (nativeSettingsWin != null && !nativeSettingsWin.IsDisposed));
+        }
+        if (cmd == "ambxst")
+        {
+            object actObj, argObj;
+            string act = req.TryGetValue("action", out actObj) ? (actObj as string ?? "toggle").Trim().ToLowerInvariant() : "toggle";
+            string arg = req.TryGetValue("arg", out argObj) ? (argObj as string ?? "").Trim().ToLowerInvariant() : "";
+            if (act == "on") SetAmbxstShell(true);
+            else if (act == "off") SetAmbxstShell(false);
+            else if (act == "toggle") SetAmbxstShell(!Settings.AmbxstShell);
+            else if (act == "home" || act == "themes" || act == "system" || act == "launcher" || act == "power" || act == "settings" || act == "widgets")
+                OpenAmbxstPanel(act);
+            else if (act == "preset" && !string.IsNullOrEmpty(arg)) SetAmbxstPreset(arg, true);
+            else if (act == "bar" && !string.IsNullOrEmpty(arg)) SetAmbxstBarPos(arg);
+            else if (act == "oled")
+            {
+                Settings.AmbxstOled = !Settings.AmbxstOled;
+                SaveSoon();
+#if HAS_WPF_VIDEO
+                if (ambxstShell != null) ambxstShell.ApplyVisualStyle();
+#endif
+                BroadcastAmbxstState();
+            }
+            else if (act == "light")
+            {
+                Settings.AmbxstLight = !Settings.AmbxstLight;
+                if (Settings.AmbxstLight) Settings.AmbxstOled = false;
+                SaveSoon();
+#if HAS_WPF_VIDEO
+                if (ambxstShell != null) ambxstShell.ApplyVisualStyle();
+#endif
+                BroadcastAmbxstState();
+            }
+            else if (act == "taskbar") SetCaelestiaHideTaskbar(!Settings.CaelestiaHideTaskbar);
+            else if (act == "winkey") SetCaelestiaWinKey(!Settings.CaelestiaWinKey);
+            else if (act == "focusmouse")
+            {
+                Settings.AmbxstFocusFollowsMouse = !Settings.AmbxstFocusFollowsMouse;
+                SaveSoon();
+                BroadcastAmbxstState();
+            }
+            else if (act != "status") return Json.Obj("ok", false, "error", "unknown ambxst action: " + act);
+            return Json.Obj("ok", true, "ambxstShell", Settings.AmbxstShell, "ambxstPreset", Settings.AmbxstPreset,
+                "ambxstBarPos", Settings.AmbxstBarPos, "ambxstBarStyle", Settings.AmbxstBarStyle,
+                "ambxstOled", Settings.AmbxstOled, "ambxstLight", Settings.AmbxstLight,
+                "hideTaskbar", Settings.CaelestiaHideTaskbar, "winKey", Settings.CaelestiaWinKey,
+                "message", "ambxst=" + Settings.AmbxstShell + " preset=" + Settings.AmbxstPreset + " bar=" + Settings.AmbxstBarPos);
+        }
+        if (cmd == "ml4w")
+        {
+            object actObj, argObj;
+            string act = req.TryGetValue("action", out actObj) ? (actObj as string ?? "toggle").Trim().ToLowerInvariant() : "toggle";
+            string arg = req.TryGetValue("arg", out argObj) ? (argObj as string ?? "").Trim().ToLowerInvariant() : "";
+            if (act == "on") SetMl4wShell(true);
+            else if (act == "off") SetMl4wShell(false);
+            else if (act == "toggle") SetMl4wShell(!Settings.Ml4wShell);
+            else if (act == "sidebar" || act == "control" || act == "wallpaper" || act == "launcher" || act == "dock" || act == "power" || act == "welcome" || act == "keybinds" || act == "calendar")
+                OpenMl4wPanel(act);
+            else if (act == "scheme" && !string.IsNullOrEmpty(arg)) SetMl4wScheme(arg);
+            else if (act == "opacity" && !string.IsNullOrEmpty(arg))
+            {
+                double op;
+                if (double.TryParse(arg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out op))
+                    SetMl4wOpacity(op > 1.5 ? op / 100.0 : op);
+            }
+            else if (act == "blur") SetMl4wBlur(!Settings.Ml4wBlur);
+            else if (act == "bluelight") SetMl4wBlueLight(!Settings.Ml4wBlueLight);
+            else if (act == "taskbar") SetCaelestiaHideTaskbar(!Settings.CaelestiaHideTaskbar);
+            else if (act == "winkey") SetCaelestiaWinKey(!Settings.CaelestiaWinKey);
+            else if (act == "focusmouse")
+            {
+                Settings.AmbxstFocusFollowsMouse = !Settings.AmbxstFocusFollowsMouse;
+                SaveSoon();
+                BroadcastAmbxstState();
+            }
+            else if (act == "appbar")
+            {
+                SetMl4wReserveTopSpace(!Settings.Ml4wReserveTopSpace);
+#if HAS_WPF_VIDEO
+                if (ml4wShell != null) ml4wShell.SyncAppBar();
+#endif
+            }
+            else if (act == "smartdock")
+            {
+                SetMl4wDockSmartHide(!Settings.Ml4wDockSmartHide);
+#if HAS_WPF_VIDEO
+                if (ml4wShell != null) ml4wShell.SyncDockMode();
+#endif
+            }
+            else if (act == "hyprgaps")
+            {
+                SetMl4wHyprGaps(!Settings.Ml4wHyprGaps);
+#if HAS_WPF_VIDEO
+                if (ml4wShell != null) ml4wShell.SyncHyprGaps(true);
+#endif
+            }
+            else if (act == "hyprtile")
+            {
+                SetMl4wHyprAutoTile(!Settings.Ml4wHyprAutoTile);
+#if HAS_WPF_VIDEO
+                if (ml4wShell != null) ml4wShell.SyncHyprGaps(true);
+#endif
+            }
+            else if (act == "outergap" && !string.IsNullOrEmpty(arg))
+            {
+                int og;
+                if (int.TryParse(arg, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out og))
+                {
+                    SetMl4wHyprOuterGap(og);
+#if HAS_WPF_VIDEO
+                    if (ml4wShell != null) ml4wShell.SyncHyprGaps(true);
+#endif
+                }
+            }
+            else if (act == "innergap" && !string.IsNullOrEmpty(arg))
+            {
+                int ig;
+                if (int.TryParse(arg, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ig))
+                {
+                    SetMl4wHyprInnerGap(ig);
+#if HAS_WPF_VIDEO
+                    if (ml4wShell != null) ml4wShell.SyncHyprGaps(true);
+#endif
+                }
+            }
+            else if (act == "wstransition" && !string.IsNullOrEmpty(arg))
+            {
+                SetMl4wWsTransition(arg);
+            }
+            else if (act == "barautohide")
+            {
+                SetMl4wBarAutohide(!Settings.Ml4wBarAutohide);
+#if HAS_WPF_VIDEO
+                if (ml4wShell != null) ml4wShell.SyncBarAutohide();
+#endif
+            }
+            else if (act != "status") return Json.Obj("ok", false, "error", "unknown ml4w action: " + act);
+            return Json.Obj("ok", true, "ml4wShell", Settings.Ml4wShell, "ml4wScheme", Settings.Ml4wScheme,
+                "ml4wOpacity", Settings.Ml4wOpacity, "ml4wBlur", Settings.Ml4wBlur,
+                "ml4wTransparentBorder", Settings.Ml4wTransparentBorder, "ml4wBlueLight", Settings.Ml4wBlueLight,
+                "ml4wReserveTopSpace", Settings.Ml4wReserveTopSpace, "ml4wDockSmartHide", Settings.Ml4wDockSmartHide,
+                "ml4wHyprGaps", Settings.Ml4wHyprGaps, "ml4wHyprAutoTile", Settings.Ml4wHyprAutoTile,
+                "ml4wHyprOuterGap", Settings.Ml4wHyprOuterGap, "ml4wHyprInnerGap", Settings.Ml4wHyprInnerGap,
+                "ml4wWsTransition", Settings.Ml4wWsTransition,
+                "hideTaskbar", Settings.CaelestiaHideTaskbar, "winKey", Settings.CaelestiaWinKey, "appBar", Settings.Ml4wReserveTopSpace,
+                "message", "ml4w=" + Settings.Ml4wShell + " scheme=" + Settings.Ml4wScheme + " opacity=" + Settings.Ml4wOpacity.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " hideTaskbar=" + Settings.CaelestiaHideTaskbar);
         }
         if (cmd == "caelestia")
         {
@@ -1371,12 +1731,61 @@ class HostContext : ApplicationContext
             else if (act == "appbar") SetCaelestiaAppBar(!Settings.CaelestiaAppBar);
             else if (act == "taskbar") SetCaelestiaHideTaskbar(!Settings.CaelestiaHideTaskbar);
             else if (act == "winkey") SetCaelestiaWinKey(!Settings.CaelestiaWinKey);
+            else if (act == "focusmouse")
+            {
+                Settings.AmbxstFocusFollowsMouse = !Settings.AmbxstFocusFollowsMouse;
+                SaveSoon();
+                BroadcastAmbxstState();
+            }
             else if (act == "scheme" && !string.IsNullOrEmpty(arg)) SetCaelestiaScheme(arg);
             else if (act == "wskey" && !string.IsNullOrEmpty(arg)) SetCaelestiaWsHotkey(arg);
+            else if (act == "hyprgaps")
+            {
+                SetMl4wHyprGaps(!Settings.Ml4wHyprGaps);
+#if HAS_WPF_VIDEO
+                if (caelestiaShell != null) caelestiaShell.SyncHyprGaps(true);
+#endif
+            }
+            else if (act == "hyprtile")
+            {
+                SetMl4wHyprAutoTile(!Settings.Ml4wHyprAutoTile);
+#if HAS_WPF_VIDEO
+                if (caelestiaShell != null) caelestiaShell.SyncHyprGaps(true);
+#endif
+            }
+            else if (act == "outergap" && !string.IsNullOrEmpty(arg))
+            {
+                int og;
+                if (int.TryParse(arg, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out og))
+                {
+                    SetMl4wHyprOuterGap(og);
+#if HAS_WPF_VIDEO
+                    if (caelestiaShell != null) caelestiaShell.SyncHyprGaps(true);
+#endif
+                }
+            }
+            else if (act == "innergap" && !string.IsNullOrEmpty(arg))
+            {
+                int ig;
+                if (int.TryParse(arg, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ig))
+                {
+                    SetMl4wHyprInnerGap(ig);
+#if HAS_WPF_VIDEO
+                    if (caelestiaShell != null) caelestiaShell.SyncHyprGaps(true);
+#endif
+                }
+            }
+            else if (act == "wstransition" && !string.IsNullOrEmpty(arg))
+            {
+                SetMl4wWsTransition(arg);
+            }
             else if (act != "status") return Json.Obj("ok", false, "error", "unknown caelestia action: " + act);
             return Json.Obj("ok", true, "caelestiaShell", Settings.CaelestiaShell, "caelestiaScheme", Settings.CaelestiaScheme, "caelestiaAppBar", Settings.CaelestiaAppBar,
                 "caelestiaHideTaskbar", Settings.CaelestiaHideTaskbar, "caelestiaWinKey", Settings.CaelestiaWinKey,
                 "caelestiaWsHotkey", Settings.CaelestiaWsHotkey,
+                "hyprGaps", Settings.Ml4wHyprGaps, "hyprAutoTile", Settings.Ml4wHyprAutoTile,
+                "hyprOuterGap", Settings.Ml4wHyprOuterGap, "hyprInnerGap", Settings.Ml4wHyprInnerGap,
+                "wsTransition", Settings.Ml4wWsTransition,
                 "message", "caelestia=" + Settings.CaelestiaShell + " scheme=" + Settings.CaelestiaScheme + " hideTaskbar=" + Settings.CaelestiaHideTaskbar + " winKey=" + Settings.CaelestiaWinKey + " wsHotkey=" + Settings.CaelestiaWsHotkey);
         }
         if (cmd == "switcher")
@@ -1721,6 +2130,8 @@ class HostContext : ApplicationContext
         ForEachWallpaper(delegate(WallpaperForm w) { w.LoadPage(page, id, 0); });
 #if HAS_WPF_VIDEO
         if (caelestiaShell != null) caelestiaShell.NotifyWallpaperChanged(id);
+        if (ml4wShell != null) ml4wShell.NotifyWallpaperChanged(id, null);
+        if (ambxstShell != null) ambxstShell.NotifyWallpaperChanged(id, null);
 #endif
         Log.Write("切换主题（Native UI）：" + id);
     }
@@ -1730,6 +2141,12 @@ class HostContext : ApplicationContext
     public void SetCaelestiaWsHotkeyFromUi(string preset) { SetCaelestiaWsHotkey(preset); }
     public void SetCaelestiaHideTaskbarFromUi(bool enabled) { SetCaelestiaHideTaskbar(enabled); }
     public void SetCaelestiaWinKeyFromUi(bool enabled) { SetCaelestiaWinKey(enabled); }
+    public void SetMl4wShellFromUi(bool enabled) { SetMl4wShell(enabled); }
+    public void SetMl4wSchemeFromUi(string scheme) { SetMl4wScheme(scheme); }
+    public void SetAmbxstShellFromUi(bool enabled) { SetAmbxstShell(enabled); }
+    public void SetAmbxstPresetFromUi(string preset) { SetAmbxstPreset(preset, true); }
+    public void SetAmbxstBarPosFromUi(string pos) { SetAmbxstBarPos(pos); }
+    public void SaveAmbxstFromShell() { SaveSoon(); BroadcastAmbxstState(); }
 
     void BroadcastCaelestiaState()
     {
@@ -1746,12 +2163,49 @@ class HostContext : ApplicationContext
         SyncNativeSettingsGlobals();
     }
 
+    void BroadcastMl4wState()
+    {
+        if (settingsWin != null && !settingsWin.IsDisposed)
+        {
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "ml4wState",
+                "enabled", Settings.Ml4wShell,
+                "scheme", Settings.Ml4wScheme,
+                "opacity", Settings.Ml4wOpacity,
+                "blur", Settings.Ml4wBlur,
+                "transparentBorder", Settings.Ml4wTransparentBorder,
+                "blueLight", Settings.Ml4wBlueLight,
+                "showTopBar", Settings.Ml4wShowTopBar,
+                "showDock", Settings.Ml4wShowDock,
+                "hideTaskbar", Settings.CaelestiaHideTaskbar,
+                "winKey", Settings.CaelestiaWinKey,
+                "wsHotkey", Settings.CaelestiaWsHotkey)));
+        }
+        SyncNativeSettingsGlobals();
+    }
+
+    void BroadcastAmbxstState()
+    {
+        if (settingsWin != null && !settingsWin.IsDisposed)
+        {
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "ambxstState",
+                "enabled", Settings.AmbxstShell,
+                "preset", Settings.AmbxstPreset,
+                "barPos", Settings.AmbxstBarPos,
+                "barStyle", Settings.AmbxstBarStyle,
+                "oled", Settings.AmbxstOled,
+                "light", Settings.AmbxstLight,
+                "hideTaskbar", Settings.CaelestiaHideTaskbar,
+                "winKey", Settings.CaelestiaWinKey)));
+        }
+        SyncNativeSettingsGlobals();
+    }
+
     void RefreshCaelestiaWorkspaceHotkeys()
     {
         for (int id = 10; id <= 14; id++) hotkey.Unregister(id);
 #if HAS_WPF_VIDEO
         string preset = (Settings.CaelestiaWsHotkey ?? "alt").Trim().ToLowerInvariant();
-        if (!Settings.CaelestiaShell || preset == "off") return;
+        if ((!Settings.CaelestiaShell && !Settings.Ml4wShell && !Settings.AmbxstShell) || preset == "off") return;
 
         uint mods = Native.MOD_ALT | Native.MOD_NOREPEAT;
         Keys[] keys = new Keys[] { Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5 };
@@ -1769,7 +2223,7 @@ class HostContext : ApplicationContext
         {
             if (hotkey.Register(10 + i, mods, keys[i])) okCount++;
         }
-        Log.Write("Caelestia workspace hotkeys (" + preset + "): " + okCount + "/5 registered");
+        Log.Write("Shell workspace hotkeys (" + preset + "): " + okCount + "/5 registered");
 #endif
     }
 
@@ -1777,7 +2231,9 @@ class HostContext : ApplicationContext
     {
         if (exiting) return;
 #if HAS_WPF_VIDEO
-        if (caelestiaShell != null && Settings.CaelestiaShell) caelestiaShell.SwitchWorkspace(index);
+        if (ambxstShell != null && Settings.AmbxstShell) ambxstShell.SwitchWorkspace(index);
+        else if (ml4wShell != null && Settings.Ml4wShell) ml4wShell.SwitchWorkspace(index);
+        else if (caelestiaShell != null && Settings.CaelestiaShell) caelestiaShell.SwitchWorkspace(index);
         else WinVirtualDesktopBridge.SwitchToIndex(index);
 #endif
     }
@@ -1786,6 +2242,8 @@ class HostContext : ApplicationContext
     {
         if (exiting) return;
 #if HAS_WPF_VIDEO
+        if (enabled && Settings.Ml4wShell) SetMl4wShell(false);
+        if (enabled && Settings.AmbxstShell) SetAmbxstShell(false);
         Settings.CaelestiaShell = enabled;
         SaveSoon();
         if (caelestiaItem != null) caelestiaItem.Checked = enabled;
@@ -1807,6 +2265,333 @@ class HostContext : ApplicationContext
         RefreshCaelestiaWorkspaceHotkeys();
         BroadcastCaelestiaState();
 #endif
+    }
+
+    public void SetMl4wShell(bool enabled)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        if (enabled && Settings.CaelestiaShell) SetCaelestiaShell(false);
+        if (enabled && Settings.AmbxstShell) SetAmbxstShell(false);
+        Settings.Ml4wShell = enabled;
+        SaveSoon();
+        if (ml4wItem != null) ml4wItem.Checked = enabled;
+        if (ml4wSidebarItem != null) ml4wSidebarItem.Visible = enabled;
+        RefreshCaelestiaWorkspaceHotkeys();
+        BroadcastMl4wState();
+        if (enabled)
+        {
+            if (ml4wShell == null) ml4wShell = new Ml4wShellWindow(this, pageDir);
+            ml4wShell.ShowShell();
+        }
+        else if (ml4wShell != null)
+        {
+            ml4wShell.HideShellInternal();
+        }
+        Log.Write("ML4W Shell: " + (enabled ? "enabled" : "disabled"));
+#else
+        Settings.Ml4wShell = false;
+        if (ml4wItem != null) ml4wItem.Checked = false;
+        RefreshCaelestiaWorkspaceHotkeys();
+        BroadcastMl4wState();
+#endif
+    }
+
+    public void SetAmbxstShell(bool enabled)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        if (enabled && Settings.CaelestiaShell) SetCaelestiaShell(false);
+        if (enabled && Settings.Ml4wShell) SetMl4wShell(false);
+        Settings.AmbxstShell = enabled;
+        SaveSoon();
+        if (ambxstItem != null) ambxstItem.Checked = enabled;
+        if (ambxstDashItem != null) ambxstDashItem.Visible = enabled;
+        RefreshCaelestiaWorkspaceHotkeys();
+        BroadcastAmbxstState();
+        if (enabled)
+        {
+            try
+            {
+                if (ambxstShell == null) ambxstShell = new AmbxstShellWindow(this, pageDir);
+                ambxstShell.ShowShell();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Ambxst Shell başlatma hatası: " + ex);
+                if (ambxstShell != null) { try { ambxstShell.Dispose(); } catch { } ambxstShell = null; }
+                Settings.AmbxstShell = false;
+                SaveSoon();
+                if (ambxstItem != null) ambxstItem.Checked = false;
+                if (ambxstDashItem != null) ambxstDashItem.Visible = false;
+                RefreshCaelestiaWorkspaceHotkeys();
+                BroadcastAmbxstState();
+                return;
+            }
+        }
+        else if (ambxstShell != null)
+        {
+            ambxstShell.HideShellInternal();
+        }
+        Log.Write("Ambxst Shell: " + (enabled ? "enabled" : "disabled"));
+#else
+        Settings.AmbxstShell = false;
+        if (ambxstItem != null) ambxstItem.Checked = false;
+        RefreshCaelestiaWorkspaceHotkeys();
+        BroadcastAmbxstState();
+#endif
+    }
+
+    public void OpenAmbxstPanel(string panel)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        if (!Settings.AmbxstShell) SetAmbxstShell(true);
+        if (ambxstShell != null) ambxstShell.OpenPanel(panel);
+#endif
+    }
+
+    public void SetAmbxstPreset(string preset, bool applyLayoutDefaults)
+    {
+        if (string.IsNullOrEmpty(preset)) return;
+        string norm = preset.Trim().ToLowerInvariant();
+        Settings.AmbxstPreset = norm;
+#if HAS_WPF_VIDEO
+        if (ambxstShell != null)
+            ambxstShell.ApplyPresetInternal(norm, applyLayoutDefaults);
+        else if (applyLayoutDefaults)
+        {
+            AmbxstPresetDef def = AmbxstPalette.GetPresetDef(norm);
+            Settings.AmbxstPreset = def.Id;
+            Settings.AmbxstBarPos = def.DefaultBarPos;
+            Settings.AmbxstBarStyle = def.DefaultBarStyle;
+            Settings.AmbxstDockIntegrated = def.DefaultDockIntegrated;
+            Settings.AmbxstShowWidgets = def.DefaultShowWidgets;
+            Settings.AmbxstPillStyle = def.DefaultPillStyle;
+            Settings.AmbxstOled = def.IsOled;
+            Settings.AmbxstLight = def.IsLight;
+            Settings.AmbxstOpacity = def.DefaultOpacity;
+        }
+#endif
+        SaveSoon();
+        BroadcastAmbxstState();
+    }
+
+    public void SetAmbxstBarPos(string pos)
+    {
+        string norm = (pos ?? "top").Trim().ToLowerInvariant();
+        if (Array.IndexOf(Settings.ValidAmbxstBarPos, norm) < 0) norm = "top";
+        Settings.AmbxstBarPos = norm;
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (ambxstShell != null) ambxstShell.ApplyVisualStyle();
+#endif
+        BroadcastAmbxstState();
+    }
+
+    public void OpenMl4wPanel(string panel)
+    {
+        if (exiting) return;
+#if HAS_WPF_VIDEO
+        if (!Settings.Ml4wShell) SetMl4wShell(true);
+        if (ml4wShell != null) ml4wShell.TogglePanel(panel);
+#endif
+    }
+
+    public void SetMl4wScheme(string scheme)
+    {
+        if (string.IsNullOrEmpty(scheme)) return;
+        Settings.Ml4wScheme = scheme.Trim().ToLowerInvariant();
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (ml4wShell != null) ml4wShell.ApplySchemeById(Settings.Ml4wScheme);
+#endif
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wOpacity(double opacity)
+    {
+        Settings.Ml4wOpacity = Settings.ClampMl4wOpacity(opacity);
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (ml4wShell != null) ml4wShell.ApplyVisualStyle();
+#endif
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wBlur(bool enabled)
+    {
+        Settings.Ml4wBlur = enabled;
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (ml4wShell != null) ml4wShell.ApplyVisualStyle();
+#endif
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wTransparentBorder(bool enabled)
+    {
+        Settings.Ml4wTransparentBorder = enabled;
+        SaveSoon();
+#if HAS_WPF_VIDEO
+        if (ml4wShell != null) ml4wShell.ApplyVisualStyle();
+#endif
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wUpdateThemeFromWallpaper(bool enabled)
+    {
+        Settings.Ml4wUpdateThemeFromWallpaper = enabled;
+        SaveSoon();
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wBlueLight(bool enabled)
+    {
+        Settings.Ml4wBlueLight = enabled;
+        SaveSoon();
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wShowTopBar(bool enabled)
+    {
+        Settings.Ml4wShowTopBar = enabled;
+        SaveSoon();
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wShowDock(bool enabled)
+    {
+        Settings.Ml4wShowDock = enabled;
+        SaveSoon();
+        BroadcastMl4wState();
+    }
+
+    public void SetMl4wDockAutohide(bool enabled)
+    {
+        Settings.Ml4wDockAutohide = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wBarAutohide(bool enabled)
+    {
+        Settings.Ml4wBarAutohide = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wReserveTopSpace(bool enabled)
+    {
+        Settings.Ml4wReserveTopSpace = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wDockSmartHide(bool enabled)
+    {
+        Settings.Ml4wDockSmartHide = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wHyprGaps(bool enabled)
+    {
+        Settings.Ml4wHyprGaps = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wHyprAutoTile(bool enabled)
+    {
+        Settings.Ml4wHyprAutoTile = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wHyprOuterGap(int px)
+    {
+        Settings.Ml4wHyprOuterGap = Settings.ClampMl4wOuterGap(px);
+        SaveSoon();
+    }
+
+    public void SetMl4wHyprInnerGap(int px)
+    {
+        Settings.Ml4wHyprInnerGap = Settings.ClampMl4wInnerGap(px);
+        SaveSoon();
+    }
+
+    public void SetMl4wWsTransition(string style)
+    {
+        string norm = (style ?? "slide").Trim().ToLowerInvariant();
+        if (Array.IndexOf(Settings.ValidMl4wWsTransitions, norm) < 0) norm = "slide";
+        Settings.Ml4wWsTransition = norm;
+        SaveSoon();
+    }
+
+    public void SetMl4wBarCompact(bool enabled)
+    {
+        Settings.Ml4wBarCompact = enabled;
+        SaveSoon();
+    }
+
+    public void SetMl4wWallpaperFolder(string path)
+    {
+        Settings.Ml4wWallpaperFolder = path ?? "";
+        SaveSoon();
+    }
+
+    public void SetMl4wPinnedApps(string pinnedSerialized)
+    {
+        Settings.Ml4wPinnedApps = pinnedSerialized ?? "";
+        SaveSoon();
+    }
+
+    public void StepThemeFromShell(int delta)
+    {
+        if (exiting) return;
+        StepThemeWithOsd(delta == 0 ? 1 : delta);
+    }
+
+    public void ApplyLocalWallpaperFileFromShell(string filePath)
+    {
+        if (exiting || string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+        try
+        {
+            string stem = Path.GetFileNameWithoutExtension(filePath) ?? "";
+            var existing = CustomThemes.Load();
+            Dictionary<string, object> matched = null;
+            for (int i = 0; i < existing.Count; i++)
+            {
+                string nm = existing[i].ContainsKey("name") ? existing[i]["name"] as string : "";
+                if (!string.IsNullOrEmpty(stem) && string.Equals(nm, stem, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched = existing[i];
+                    break;
+                }
+            }
+            var themeObj = matched != null ? matched : CustomThemes.ImportFile(filePath, pageDir, null, false);
+            string newId = themeObj["id"] as string;
+            string newPage = themeObj.ContainsKey("page") ? themeObj["page"] as string : null;
+            if (!string.IsNullOrEmpty(newId) && !string.IsNullOrEmpty(newPage))
+            {
+                Settings.Theme = newId;
+                lastPlaylistSwitch = DateTime.UtcNow;
+                SaveSoon();
+                ForEachWallpaper(delegate(WallpaperForm w) { w.LoadPage(newPage, newId); });
+                SyncMpvVideo();
+                if (settingsWin != null && !settingsWin.IsDisposed)
+                {
+                    if (matched == null)
+                        settingsWin.Post(Json.Stringify(Json.Obj("t", "themeImported", "theme", themeObj, "select", true)));
+                    else
+                        settingsWin.Post(Json.Stringify(Json.Obj("t", "themeChanged", "id", newId)));
+                }
+                if (nativeSettingsWin != null && !nativeSettingsWin.IsDisposed)
+                    nativeSettingsWin.ReloadThemesAndSelect(newId);
+#if HAS_WPF_VIDEO
+                if (caelestiaShell != null) caelestiaShell.NotifyWallpaperChanged(newId);
+                if (ml4wShell != null) ml4wShell.NotifyWallpaperChanged(newId, filePath);
+                if (ambxstShell != null) ambxstShell.NotifyWallpaperChanged(newId, filePath);
+#endif
+                Log.Write("ML4W yerel duvar kağıdı uygulandı: " + newId);
+            }
+        }
+        catch (Exception ex) { Log.Write("ML4W yerel duvar kağıdı hatası: " + ex.Message); }
     }
 
     public void OpenCaelestiaDrawer(string drawer)
@@ -1835,8 +2620,12 @@ class HostContext : ApplicationContext
         SaveSoon();
 #if HAS_WPF_VIDEO
         if (caelestiaShell != null && Settings.CaelestiaShell) caelestiaShell.ShowShell();
+        if (ml4wShell != null && Settings.Ml4wShell) ml4wShell.ShowShell();
+        if (ambxstShell != null && Settings.AmbxstShell) ambxstShell.ShowShell();
 #endif
         BroadcastCaelestiaState();
+        BroadcastMl4wState();
+        BroadcastAmbxstState();
     }
 
     public void SetCaelestiaHideTaskbar(bool enabled)
@@ -1845,8 +2634,12 @@ class HostContext : ApplicationContext
         SaveSoon();
 #if HAS_WPF_VIDEO
         if (caelestiaShell != null) caelestiaShell.SyncTaskbarHidden();
+        if (ml4wShell != null) ml4wShell.SyncTaskbarHidden();
+        if (ambxstShell != null) ambxstShell.SyncTaskbarHidden();
 #endif
         BroadcastCaelestiaState();
+        BroadcastMl4wState();
+        BroadcastAmbxstState();
     }
 
     public void SetCaelestiaWinKey(bool enabled)
@@ -1855,8 +2648,12 @@ class HostContext : ApplicationContext
         SaveSoon();
 #if HAS_WPF_VIDEO
         if (caelestiaShell != null) caelestiaShell.SyncSuperKeyHook();
+        if (ml4wShell != null) ml4wShell.SyncSuperKeyHook();
+        if (ambxstShell != null) ambxstShell.SyncSuperKeyHook();
 #endif
         BroadcastCaelestiaState();
+        BroadcastMl4wState();
+        BroadcastAmbxstState();
     }
 
     public void SetCaelestiaWsHotkey(string preset)
@@ -1870,6 +2667,7 @@ class HostContext : ApplicationContext
         if (caelestiaShell != null) caelestiaShell.RefreshWorkspaceTooltip();
 #endif
         BroadcastCaelestiaState();
+        BroadcastMl4wState();
     }
 
     public void ToggleManualPauseFromShell()
@@ -2422,7 +3220,15 @@ class HostContext : ApplicationContext
                     "caelestiaAvailable", caelestiaAvail, "caelestiaShell", Settings.CaelestiaShell,
                     "caelestiaScheme", Settings.CaelestiaScheme, "caelestiaAppBar", Settings.CaelestiaAppBar,
                     "caelestiaHideTaskbar", Settings.CaelestiaHideTaskbar, "caelestiaWinKey", Settings.CaelestiaWinKey,
-                    "caelestiaWsHotkey", Settings.CaelestiaWsHotkey)));
+                    "caelestiaWsHotkey", Settings.CaelestiaWsHotkey,
+                    "ml4wAvailable", caelestiaAvail, "ml4wShell", Settings.Ml4wShell,
+                    "ml4wScheme", Settings.Ml4wScheme, "ml4wOpacity", Settings.Ml4wOpacity,
+                    "ml4wBlur", Settings.Ml4wBlur, "ml4wTransparentBorder", Settings.Ml4wTransparentBorder,
+                    "ml4wBlueLight", Settings.Ml4wBlueLight,
+                    "ambxstAvailable", caelestiaAvail, "ambxstShell", Settings.AmbxstShell,
+                    "ambxstPreset", Settings.AmbxstPreset, "ambxstBarPos", Settings.AmbxstBarPos,
+                    "ambxstBarStyle", Settings.AmbxstBarStyle, "ambxstOled", Settings.AmbxstOled,
+                    "ambxstLight", Settings.AmbxstLight)));
                 if (updateVersion != null) PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
@@ -2735,6 +3541,75 @@ class HostContext : ApplicationContext
             {
                 object cwk;
                 if (m.TryGetValue("v", out cwk) && cwk is bool) SetCaelestiaWinKey((bool)cwk);
+                break;
+            }
+            case "ml4wShell":
+            {
+                object msv;
+                if (m.TryGetValue("v", out msv) && msv is bool) SetMl4wShell((bool)msv);
+                break;
+            }
+            case "ml4wScheme":
+            {
+                object msc;
+                if (m.TryGetValue("v", out msc) && msc is string) SetMl4wScheme((string)msc);
+                break;
+            }
+            case "ml4wPanel":
+            {
+                object mpn;
+                if (m.TryGetValue("v", out mpn) && mpn is string) OpenMl4wPanel((string)mpn);
+                break;
+            }
+            case "ml4wOpacity":
+            {
+                object mop;
+                if (m.TryGetValue("v", out mop) && mop != null)
+                {
+                    try { SetMl4wOpacity(Convert.ToDouble(mop, System.Globalization.CultureInfo.InvariantCulture)); } catch { }
+                }
+                break;
+            }
+            case "ml4wBlur":
+            {
+                object mbl;
+                if (m.TryGetValue("v", out mbl) && mbl is bool) SetMl4wBlur((bool)mbl);
+                break;
+            }
+            case "ml4wTransparentBorder":
+            {
+                object mtb;
+                if (m.TryGetValue("v", out mtb) && mtb is bool) SetMl4wTransparentBorder((bool)mtb);
+                break;
+            }
+            case "ml4wBlueLight":
+            {
+                object mbf;
+                if (m.TryGetValue("v", out mbf) && mbf is bool) SetMl4wBlueLight((bool)mbf);
+                break;
+            }
+            case "ambxstShell":
+            {
+                object asv;
+                if (m.TryGetValue("v", out asv) && asv is bool) SetAmbxstShell((bool)asv);
+                break;
+            }
+            case "ambxstPreset":
+            {
+                object apr;
+                if (m.TryGetValue("v", out apr) && apr is string) SetAmbxstPreset((string)apr, true);
+                break;
+            }
+            case "ambxstBarPos":
+            {
+                object abp;
+                if (m.TryGetValue("v", out abp) && abp is string) SetAmbxstBarPos((string)abp);
+                break;
+            }
+            case "ambxstPanel":
+            {
+                object apn;
+                if (m.TryGetValue("v", out apn) && apn is string) OpenAmbxstPanel((string)apn);
                 break;
             }
         }
@@ -3350,6 +4225,8 @@ class HostContext : ApplicationContext
         if (themeSwitcher != null && !themeSwitcher.IsDisposed) { try { themeSwitcher.Close(); themeSwitcher.Dispose(); } catch { } }
 #if HAS_WPF_VIDEO
         if (caelestiaShell != null) { try { caelestiaShell.Dispose(); } catch { } caelestiaShell = null; }
+        if (ml4wShell != null) { try { ml4wShell.Dispose(); } catch { } ml4wShell = null; }
+        if (ambxstShell != null) { try { ambxstShell.Dispose(); } catch { } ambxstShell = null; }
 #endif
         hotkey.Dispose();
         tray.Visible = false;

@@ -543,6 +543,100 @@
     box-shadow: 0 8px 22px rgba(236, 72, 153, .18);
   }
   .theme.caelestia-theme-card.on .badge { background: linear-gradient(135deg, #db2777, #f472b6); color: #fff; }
+  .ml4w-card {
+    display: flex; flex-direction: column; gap: 10px; margin: 0 0 18px; padding: 14px 18px;
+    border-radius: 16px; user-select: none;
+    background: linear-gradient(135deg, rgba(8, 145, 178, .08) 0%, rgba(45, 212, 191, .08) 100%);
+    border: 1.5px solid rgba(45, 212, 191, .34);
+    box-shadow: 0 6px 20px rgba(8, 145, 178, .08);
+    transition: border-color .16s ease, box-shadow .16s ease;
+  }
+  .ml4w-card[hidden] { display: none; }
+  .ml4w-card:hover { border-color: rgba(94, 234, 212, .62); box-shadow: 0 8px 26px rgba(45, 212, 191, .16); }
+  .ml4w-icon {
+    flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #0b1113 0%, #0e7490 55%, #7be8e8 100%);
+    color: #fff; font-weight: 800; font-size: 15px; letter-spacing: -.4px; box-shadow: 0 4px 12px rgba(45, 212, 191, .28);
+  }
+  .ml4w-pill {
+    font-size: 10.5px; font-weight: 700; line-height: 1.2; padding: 3px 8px; border-radius: 999px;
+    background: rgba(45, 212, 191, .14); color: #0e7490; border: 1px solid rgba(45, 212, 191, .35);
+    white-space: nowrap;
+  }
+  .ml4w-card .rust-gl-toggle { cursor: pointer; }
+  .ml4w-card .rust-gl-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .ml4w-card .switch {
+    position: relative; width: 44px; height: 24px; border-radius: 999px;
+    background: var(--track); transition: background .16s ease;
+  }
+  .ml4w-card .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .16s ease;
+  }
+  .ml4w-card input:checked + .switch { background: linear-gradient(135deg, #0891b2, #5eead4); }
+  .ml4w-card input:checked + .switch::after { transform: translateX(20px); }
+  .ml4w-card input:focus-visible + .switch { box-shadow: 0 0 0 3px rgba(45, 212, 191, .35); }
+  .welcome-tip:not([hidden]) ~ .promo-cards > .ml4w-card { flex: 1 1 240px; min-width: 0; margin: 0; padding: 8px 12px; }
+  .welcome-tip:not([hidden]) ~ .promo-cards .ml4w-pill { display: none; }
+  .welcome-tip:not([hidden]) ~ .promo-cards .ml4w-icon { width: 28px; height: 28px; border-radius: 9px; font-size: 11px; }
+  .ml4w-drawer-btn {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(45, 212, 191, .34);
+    background: rgba(45, 212, 191, .10); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: background .12s, border-color .12s;
+  }
+  .ml4w-drawer-btn:hover { background: rgba(45, 212, 191, .20); border-color: rgba(94, 234, 212, .65); }
+  .theme.ml4w-theme-card.on {
+    border-color: rgba(94, 234, 212, .75);
+    box-shadow: 0 8px 22px rgba(45, 212, 191, .20);
+  }
+  .theme.ml4w-theme-card.on .badge { background: linear-gradient(135deg, #0891b2, #5eead4); color: #071315; }
+  .ambxst-card {
+    display: flex; flex-direction: column; gap: 10px; margin: 0 0 18px; padding: 14px 18px;
+    border-radius: 16px; user-select: none;
+    background: linear-gradient(135deg, rgba(244, 168, 150, .10) 0%, rgba(228, 66, 52, .08) 100%);
+    border: 1.5px solid rgba(244, 168, 150, .34);
+    box-shadow: 0 6px 20px rgba(228, 66, 52, .08);
+    transition: border-color .16s ease, box-shadow .16s ease;
+  }
+  .ambxst-card[hidden] { display: none; }
+  .ambxst-card:hover { border-color: rgba(244, 168, 150, .62); box-shadow: 0 8px 26px rgba(244, 168, 150, .18); }
+  .ambxst-icon {
+    flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #100c0c 0%, #8f322a 55%, #f4a896 100%);
+    color: #fff; font-weight: 800; font-size: 14px; letter-spacing: -.3px; box-shadow: 0 4px 12px rgba(244, 168, 150, .28);
+  }
+  .ambxst-pill {
+    font-size: 10.5px; font-weight: 700; line-height: 1.2; padding: 3px 8px; border-radius: 999px;
+    background: rgba(244, 168, 150, .16); color: #d96b52; border: 1px solid rgba(244, 168, 150, .38);
+    white-space: nowrap;
+  }
+  .ambxst-card .rust-gl-toggle { cursor: pointer; }
+  .ambxst-card .rust-gl-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .ambxst-card .switch {
+    position: relative; width: 44px; height: 24px; border-radius: 999px;
+    background: var(--track); transition: background .16s ease;
+  }
+  .ambxst-card .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .16s ease;
+  }
+  .ambxst-card input:checked + .switch { background: linear-gradient(135deg, #d96b52, #f4a896); }
+  .ambxst-card input:checked + .switch::after { transform: translateX(20px); }
+  .ambxst-card input:focus-visible + .switch { box-shadow: 0 0 0 3px rgba(244, 168, 150, .35); }
+  .welcome-tip:not([hidden]) ~ .promo-cards > .ambxst-card { flex: 1 1 240px; min-width: 0; margin: 0; padding: 8px 12px; }
+  .welcome-tip:not([hidden]) ~ .promo-cards .ambxst-pill { display: none; }
+  .welcome-tip:not([hidden]) ~ .promo-cards .ambxst-icon { width: 28px; height: 28px; border-radius: 9px; font-size: 11px; }
+  .ambxst-drawer-btn {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(244, 168, 150, .34);
+    background: rgba(244, 168, 150, .10); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: background .12s, border-color .12s;
+  }
+  .ambxst-drawer-btn:hover { background: rgba(244, 168, 150, .20); border-color: rgba(244, 168, 150, .65); }
+  .theme.ambxst-theme-card.on {
+    border-color: rgba(244, 168, 150, .75);
+    box-shadow: 0 8px 22px rgba(244, 168, 150, .20);
+  }
+  .theme.ambxst-theme-card.on .badge { background: linear-gradient(135deg, #d96b52, #f4a896); color: #1a0c0a; }
   @media (prefers-color-scheme: dark) {
     .warn b { color: #f5b951; }
     .modal .actions .danger { background: #dc2626; border-color: #dc2626; color: #ffffff; }
@@ -566,6 +660,13 @@
     .caelestia-card:hover { border-color: rgba(244, 114, 182, .72); }
     .caelestia-pill { background: rgba(244, 114, 182, .16); color: #fbcfe8; border-color: rgba(244, 114, 182, .35); }
     .caelestia-select option { background: #1e161b; color: #f5eef2; }
+    .ml4w-card {
+      background: linear-gradient(135deg, rgba(14, 116, 144, .22) 0%, rgba(17, 26, 29, .45) 100%);
+      border-color: rgba(94, 234, 212, .42);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+    }
+    .ml4w-card:hover { border-color: rgba(123, 232, 232, .75); }
+    .ml4w-pill { background: rgba(94, 234, 212, .16); color: #99f6e4; border-color: rgba(94, 234, 212, .35); }
   }
 </style>
 </head>
@@ -777,6 +878,102 @@
         </label>
         <label class="caelestia-select-wrap" style="cursor:pointer" data-i18n-title="caelestiaWinKeyTitle" title="Open Caelestia App Launcher when tapping the Windows key alone (keeps Win+E, Win+R, Win+L, etc. working)">
           <input type="checkbox" id="caelestiaWinKey" style="width:14px;height:14px;accent-color:#ec4899;cursor:pointer">
+          <span data-i18n="caelestiaWinKey" style="color:var(--text)">Win Key → Launcher</span>
+        </label>
+      </div>
+    </div>
+    <div class="ml4w-card" id="ml4wShellRow" hidden data-i18n-title="ml4wShellTitle" title="Enable ML4W-style floating top bar, wallpaper selector, control center, Walker launcher, and dock">
+      <div class="caelestia-top">
+        <span class="ml4w-icon" aria-hidden="true">dd.</span>
+        <div class="rust-gl-copy">
+          <div class="rust-gl-head">
+            <strong data-i18n="ml4wShell">ML4W Shell</strong>
+            <span class="ml4w-pill" data-i18n="ml4wPillLinux">Glass Rice · Shell</span>
+            <span class="ram-pill">Ctrl+Alt+M</span>
+          </div>
+          <p data-i18n="ml4wBannerDesc">MyLinuxForWork-inspired floating top bar, Wallpaper Selector (Ctrl+Alt+W), Control Center (Ctrl+Alt+S), Walker Launcher &amp; Dock running above any wallpaper.</p>
+        </div>
+        <label class="rust-gl-toggle"><input type="checkbox" id="ml4wShell"><i class="switch"></i></label>
+      </div>
+      <div class="caelestia-controls" id="ml4wControls" hidden>
+        <label class="caelestia-select-wrap">
+          <span data-i18n="ml4wSchemeLabel">Palette</span>
+          <select class="caelestia-select" id="ml4wScheme" aria-label="ML4W palette">
+            <option value="ml4w">ML4W Cyan</option>
+            <option value="dynamic">Dynamic Wallpaper</option>
+            <option value="catppuccin">Catppuccin Mocha</option>
+            <option value="tokyonight">Tokyo Night</option>
+            <option value="nord">Nord Frost</option>
+            <option value="gruvbox">Gruvbox Dark</option>
+            <option value="emerald">Emerald Mint</option>
+            <option value="rose">Rose Pine</option>
+            <option value="light">ML4W Light</option>
+          </select>
+        </label>
+        <button type="button" class="ml4w-drawer-btn" data-ml4w-panel="sidebar" data-i18n="ml4wOpenSidebar">Sidebar</button>
+        <button type="button" class="ml4w-drawer-btn" data-ml4w-panel="wallpaper" data-i18n="ml4wOpenWallpaper">Wallpapers</button>
+        <button type="button" class="ml4w-drawer-btn" data-ml4w-panel="launcher" data-i18n="ml4wOpenLauncher">Launcher</button>
+        <button type="button" class="ml4w-drawer-btn" data-ml4w-panel="welcome" data-i18n="ml4wOpenWelcome">Welcome</button>
+        <label class="caelestia-select-wrap" style="cursor:pointer" data-i18n-title="caelestiaHideTaskbarTitle">
+          <input type="checkbox" id="ml4wHideTaskbar" style="width:14px;height:14px;accent-color:#2dd4bf;cursor:pointer">
+          <span data-i18n="caelestiaHideTaskbar" style="color:var(--text)">Hide Taskbar</span>
+        </label>
+        <label class="caelestia-select-wrap" style="cursor:pointer" data-i18n-title="caelestiaWinKeyTitle">
+          <input type="checkbox" id="ml4wWinKey" style="width:14px;height:14px;accent-color:#2dd4bf;cursor:pointer">
+          <span data-i18n="caelestiaWinKey" style="color:var(--text)">Win Key → Launcher</span>
+        </label>
+      </div>
+    </div>
+    <div class="ambxst-card" id="ambxstShellRow" hidden data-i18n-title="ambxstShellTitle" title="Enable Ambxst-style adaptive 4-edge bar, dynamic notch dashboard, desktop widgets, and 10 curated presets">
+      <div class="caelestia-top">
+        <span class="ambxst-icon" aria-hidden="true">ax.</span>
+        <div class="rust-gl-copy">
+          <div class="rust-gl-head">
+            <strong data-i18n="ambxstShell">Ambxst Shell</strong>
+            <span class="ambxst-pill" data-i18n="ambxstPillLinux">Notch · 10 Presets</span>
+            <span class="ram-pill">Ctrl+Alt+A</span>
+          </div>
+          <p data-i18n="ambxstBannerDesc">Axenide/Ambxst-inspired Dynamic Notch (Ctrl+Alt+N), 4-edge bar (Top/Bottom/Left/Right), desktop widgets &amp; 10 presets (Kanagawa, Gruvbox, OLED, Win95, Manga, SpongeBob, Frutiger Aero).</p>
+        </div>
+        <label class="rust-gl-toggle"><input type="checkbox" id="ambxstShell"><i class="switch"></i></label>
+      </div>
+      <div class="caelestia-controls" id="ambxstControls" hidden>
+        <label class="caelestia-select-wrap">
+          <span data-i18n="ambxstPresetLabel">Preset</span>
+          <select class="caelestia-select" id="ambxstPreset" aria-label="Ambxst preset">
+            <option value="ambxst">Ambxst Crimson</option>
+            <option value="kanagawa">Kanagawa</option>
+            <option value="gruvbox_light">Gruvbox Light</option>
+            <option value="gruvbox_dark">Gruvbox Dark</option>
+            <option value="oled_mono">OLED Noir</option>
+            <option value="spongebob">SpongeBob Pop</option>
+            <option value="manga">Manga Ink</option>
+            <option value="win95">Windows 95</option>
+            <option value="forest_glass">Forest Glass</option>
+            <option value="frutiger_aero">Frutiger Aero</option>
+            <option value="dynamic">Dynamic Wallpaper</option>
+          </select>
+        </label>
+        <label class="caelestia-select-wrap">
+          <span data-i18n="ambxstBarPosLabel">Bar</span>
+          <select class="caelestia-select" id="ambxstBarPos" aria-label="Ambxst bar position">
+            <option value="top" data-i18n="ambxstBarTop">Top</option>
+            <option value="bottom" data-i18n="ambxstBarBottom">Bottom</option>
+            <option value="left" data-i18n="ambxstBarLeft">Left</option>
+            <option value="right" data-i18n="ambxstBarRight">Right</option>
+          </select>
+        </label>
+        <button type="button" class="ambxst-drawer-btn" data-ambxst-panel="home" data-i18n="ambxstOpenHome">Dashboard</button>
+        <button type="button" class="ambxst-drawer-btn" data-ambxst-panel="themes" data-i18n="ambxstOpenThemes">Presets</button>
+        <button type="button" class="ambxst-drawer-btn" data-ambxst-panel="system" data-i18n="ambxstOpenSystem">System</button>
+        <button type="button" class="ambxst-drawer-btn" data-ambxst-panel="launcher" data-i18n="ambxstOpenLauncher">Launcher</button>
+        <button type="button" class="ambxst-drawer-btn" data-ambxst-panel="settings" data-i18n="ambxstOpenSettings">Settings</button>
+        <label class="caelestia-select-wrap" style="cursor:pointer" data-i18n-title="caelestiaHideTaskbarTitle">
+          <input type="checkbox" id="ambxstHideTaskbar" style="width:14px;height:14px;accent-color:#f4a896;cursor:pointer">
+          <span data-i18n="caelestiaHideTaskbar" style="color:var(--text)">Hide Taskbar</span>
+        </label>
+        <label class="caelestia-select-wrap" style="cursor:pointer" data-i18n-title="caelestiaWinKeyTitle">
+          <input type="checkbox" id="ambxstWinKey" style="width:14px;height:14px;accent-color:#f4a896;cursor:pointer">
           <span data-i18n="caelestiaWinKey" style="color:var(--text)">Win Key → Launcher</span>
         </label>
       </div>
@@ -1001,6 +1198,8 @@ const state = { registry0: null, registry: null, theme: 'papercut', params: {}, 
   langSetting: 'auto', langSys: 'zh-CN', autostartWarn: false, autostartSw: '', canSaveSnapshot: false,
   ramMb: null, ramGlMb: null, searchQuery: '', category: 'all', activePresetId: '',
   caelestiaAvailable: false, caelestiaShell: false, caelestiaScheme: 'caelestia', caelestiaAppBar: false, caelestiaHideTaskbar: false, caelestiaWinKey: true, caelestiaWsHotkey: 'alt',
+  ml4wAvailable: false, ml4wShell: false, ml4wScheme: 'ml4w',
+  ambxstAvailable: false, ambxstShell: false, ambxstPreset: 'ambxst', ambxstBarPos: 'top',
   updateVersion: '', updateStatus: '', updateProgress: -1, updateError: '' };
 const $ = id => document.getElementById(id);
 const frame = $('preview');
@@ -1226,6 +1425,61 @@ function caelestiaThumbSvg() {
     <rect x="98" y="143" width="88" height="6" rx="3" fill="#ffb0ca"/>
   </svg>`;
 }
+function ml4wThumbSvg() {
+  return `<svg viewBox="0 0 320 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="mbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b1113"/><stop offset="55%" stop-color="#144c54"/><stop offset="100%" stop-color="#1e6b74"/></linearGradient>
+    </defs>
+    <rect width="320" height="180" fill="url(#mbg)"/>
+    <line x1="80" y1="180" x2="235" y2="0" stroke="#7be8e8" stroke-opacity="0.18" stroke-width="6"/>
+    <line x1="120" y1="180" x2="275" y2="0" stroke="#7be8e8" stroke-opacity="0.15" stroke-width="6"/>
+    <rect x="96" y="8" width="128" height="16" rx="6" fill="#0d1518" fill-opacity="0.9" stroke="#5ed4d4" stroke-opacity="0.6"/>
+    <circle cx="112" cy="16" r="4" fill="#7be8e8"/>
+    <rect x="148" y="13" width="24" height="5" rx="2.5" fill="#8ba5aa"/>
+    <rect x="206" y="11" width="12" height="10" rx="3" fill="#7be8e8"/>
+    <rect x="8" y="8" width="58" height="164" rx="8" fill="#0d1518" fill-opacity="0.9" stroke="#5ed4d4" stroke-opacity="0.55"/>
+    <rect x="14" y="15" width="46" height="10" rx="3" fill="#172327"/>
+    <rect x="14" y="34" width="20" height="20" rx="4" fill="#172327"/>
+    <rect x="38" y="34" width="20" height="20" rx="4" fill="#172327"/>
+    <rect x="14" y="60" width="20" height="20" rx="4" fill="#172327"/>
+    <rect x="38" y="60" width="20" height="20" rx="4" fill="#172327"/>
+    <rect x="254" y="8" width="58" height="164" rx="8" fill="#0d1518" fill-opacity="0.9" stroke="#5ed4d4" stroke-opacity="0.55"/>
+    <rect x="260" y="15" width="46" height="12" rx="4" fill="#172327"/>
+    <rect x="260" y="38" width="34" height="4" rx="2" fill="#7be8e8"/>
+    <rect x="260" y="50" width="26" height="4" rx="2" fill="#7be8e8"/>
+    <rect x="288" y="72" width="16" height="8" rx="4" fill="#7be8e8"/>
+    <rect x="288" y="86" width="16" height="8" rx="4" fill="#7be8e8"/>
+    <rect x="112" y="54" width="98" height="66" rx="8" fill="#0d1518" fill-opacity="0.94" stroke="#5ed4d4" stroke-opacity="0.7"/>
+    <rect x="119" y="61" width="84" height="10" rx="3" fill="#172327"/>
+    <rect x="119" y="76" width="84" height="12" rx="4" fill="#7be8e8"/>
+    <rect x="119" y="92" width="84" height="10" rx="3" fill="#172327"/>
+    <rect x="122" y="154" width="76" height="18" rx="6" fill="#0d1518" fill-opacity="0.92" stroke="#5ed4d4" stroke-opacity="0.55"/>
+    <rect x="130" y="159" width="8" height="8" rx="2" fill="#7be8e8"/>
+    <rect x="144" y="159" width="8" height="8" rx="2" fill="#8ba5aa"/>
+    <rect x="158" y="159" width="8" height="8" rx="2" fill="#8ba5aa"/>
+  </svg>`;
+}
+function ambxstThumbSvg() {
+  return `<svg viewBox="0 0 320 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect width="320" height="180" fill="#181212"/>
+    <rect x="0" y="64" width="320" height="13" fill="#7cb680"/>
+    <rect x="0" y="77" width="320" height="13" fill="#76989c"/>
+    <rect x="0" y="90" width="320" height="13" fill="#f4b426"/>
+    <rect x="0" y="103" width="320" height="13" fill="#e44234"/>
+    <rect x="0" y="0" width="320" height="18" fill="#100c0c" fill-opacity="0.94"/>
+    <rect x="76" y="10" width="168" height="62" rx="10" fill="#100c0c" fill-opacity="0.95" stroke="#f4a896" stroke-opacity="0.7"/>
+    <circle cx="106" cy="38" r="14" fill="none" stroke="#f4a896" stroke-width="2.5"/>
+    <rect x="130" y="24" width="60" height="12" rx="4" fill="#f4a896"/>
+    <rect x="130" y="42" width="98" height="20" rx="5" fill="#261b1a"/>
+    <circle cx="160" cy="94" r="22" fill="#100c0c" stroke="#f4a896" stroke-opacity="0.8"/>
+    <circle cx="160" cy="94" r="11" fill="#f4a896"/>
+    <rect x="104" y="152" width="112" height="18" rx="8" fill="#100c0c" fill-opacity="0.94" stroke="#f4a896" stroke-opacity="0.65"/>
+    <rect x="114" y="157" width="10" height="8" rx="2" fill="#f4a896"/>
+    <rect x="133" y="157" width="10" height="8" rx="2" fill="#bfa39c"/>
+    <rect x="152" y="157" width="10" height="8" rx="2" fill="#bfa39c"/>
+    <rect x="171" y="157" width="10" height="8" rx="2" fill="#bfa39c"/>
+  </svg>`;
+}
 function renderThemes() {
   const q = (state.searchQuery || '').trim().toLowerCase();
   const cat = state.category || 'all';
@@ -1238,7 +1492,11 @@ function renderThemes() {
   });
   const caelestiaKeywords = ('caelestia shell linux rice hyprland quickshell bar dashboard launcher panel widget desktop masaüstü kabuk ' + t('caelestiaShell') + ' ' + t('caelestiaBannerDesc')).toLowerCase();
   const caelestiaVisible = !!state.caelestiaAvailable && (cat === 'all' || cat === 'widgets') && (!q || caelestiaKeywords.includes(q));
-  const totalCount = list.length + (caelestiaVisible ? 1 : 0);
+  const ml4wKeywords = ('ml4w mylinuxforwork dotfiles linux rice hyprland quickshell sidebar dock walker top bar wallpaper picker widget desktop masaüstü kabuk ' + t('ml4wShell') + ' ' + t('ml4wBannerDesc')).toLowerCase();
+  const ml4wVisible = !!state.ml4wAvailable && (cat === 'all' || cat === 'widgets') && (!q || ml4wKeywords.includes(q));
+  const ambxstKeywords = ('ambxst axenide quickshell notch kanagawa gruvbox oled spongebob manga win95 frutiger aero bar dock presets masaüstü kabuk ' + t('ambxstShell') + ' ' + t('ambxstBannerDesc')).toLowerCase();
+  const ambxstVisible = !!state.ambxstAvailable && (cat === 'all' || cat === 'widgets') && (!q || ambxstKeywords.includes(q));
+  const totalCount = list.length + (caelestiaVisible ? 1 : 0) + (ml4wVisible ? 1 : 0) + (ambxstVisible ? 1 : 0);
   const emptyEl = $('themeSearchEmpty');
   if (emptyEl) {
     emptyEl.hidden = totalCount > 0;
@@ -1252,7 +1510,17 @@ function renderThemes() {
         <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>
         <div class="name">${escHtml(t('caelestiaShell'))}</div></div>
       <div class="thumb" style="background:linear-gradient(135deg,#191114 0%,#6f334a 55%,#ffb0ca 100%)">${caelestiaThumbSvg()}</div></button>` : '';
-  $('themes').innerHTML = caelestiaCardHtml + list.map(th => {
+  const ml4wCardHtml = ml4wVisible ? `<button class="theme ml4w-theme-card${state.ml4wShell ? ' on' : ''}" data-id="__ml4w-shell__" aria-pressed="${state.ml4wShell}" aria-label="${escHtml(t('ml4wShell'))}">
+      <div class="theme-copy"><div class="theme-meta"><div class="theme-badges"><span class="badge">${escHtml(t(state.ml4wShell ? 'badgeOn' : 'ml4wCardBadge'))}</span><span class="tier-badge tier-light">${escHtml(t('ml4wPillLinux'))}</span></div>
+        <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>
+        <div class="name">${escHtml(t('ml4wShell'))}</div></div>
+      <div class="thumb" style="background:linear-gradient(135deg,#0b1113 0%,#144c54 55%,#7be8e8 100%)">${ml4wThumbSvg()}</div></button>` : '';
+  const ambxstCardHtml = ambxstVisible ? `<button class="theme ambxst-theme-card${state.ambxstShell ? ' on' : ''}" data-id="__ambxst-shell__" aria-pressed="${state.ambxstShell}" aria-label="${escHtml(t('ambxstShell'))}">
+      <div class="theme-copy"><div class="theme-meta"><div class="theme-badges"><span class="badge">${escHtml(t(state.ambxstShell ? 'badgeOn' : 'ambxstCardBadge'))}</span><span class="tier-badge tier-light">${escHtml(t('ambxstPillLinux'))}</span></div>
+        <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>
+        <div class="name">${escHtml(t('ambxstShell'))}</div></div>
+      <div class="thumb" style="background:linear-gradient(135deg,#181212 0%,#8f322a 55%,#f4a896 100%)">${ambxstThumbSvg()}</div></button>` : '';
+  $('themes').innerHTML = caelestiaCardHtml + ml4wCardHtml + ambxstCardHtml + list.map(th => {
     const ready = th.status === 'ready', on = th.id === state.theme;
     const tUrl = thumbUrl(th.thumb, th.id);
     return `<button class="theme${on ? ' on' : ''}" data-id="${th.id}" aria-pressed="${on}" aria-label="${th.name}" ${ready ? '' : 'disabled'}>
@@ -1352,8 +1620,31 @@ $('themes').addEventListener('click', e => {
   if (!b || b.disabled) return;
   if (b.dataset.id === '__caelestia-shell__') {
     state.caelestiaShell = !state.caelestiaShell;
+    if (state.caelestiaShell) { state.ml4wShell = false; state.ambxstShell = false; }
     syncCaelestiaShellUi();
+    syncMl4wShellUi();
+    syncAmbxstShellUi();
     send({ t: 'caelestiaShell', v: state.caelestiaShell });
+    renderThemes();
+    return;
+  }
+  if (b.dataset.id === '__ml4w-shell__') {
+    state.ml4wShell = !state.ml4wShell;
+    if (state.ml4wShell) { state.caelestiaShell = false; state.ambxstShell = false; }
+    syncMl4wShellUi();
+    syncCaelestiaShellUi();
+    syncAmbxstShellUi();
+    send({ t: 'ml4wShell', v: state.ml4wShell });
+    renderThemes();
+    return;
+  }
+  if (b.dataset.id === '__ambxst-shell__') {
+    state.ambxstShell = !state.ambxstShell;
+    if (state.ambxstShell) { state.caelestiaShell = false; state.ml4wShell = false; }
+    syncAmbxstShellUi();
+    syncCaelestiaShellUi();
+    syncMl4wShellUi();
+    send({ t: 'ambxstShell', v: state.ambxstShell });
     renderThemes();
     return;
   }
@@ -1668,6 +1959,7 @@ if ($('caelestiaShell')) {
   $('caelestiaShell').addEventListener('change', e => {
     const v = !!e.target.checked;
     state.caelestiaShell = v;
+    if (v) { state.ml4wShell = false; state.ambxstShell = false; syncMl4wShellUi(); syncAmbxstShellUi(); }
     syncCaelestiaShellUi();
     send({ t: 'caelestiaShell', v });
     renderThemes();
@@ -1702,6 +1994,96 @@ if ($('caelestiaShellRow')) {
     const btn = e.target.closest('[data-caelestia-drawer]');
     if (!btn) return;
     send({ t: 'caelestiaDrawer', v: btn.dataset.caelestiaDrawer });
+  });
+}
+function syncMl4wShellUi() {
+  if ($('ml4wShell')) $('ml4wShell').checked = state.ml4wShell;
+  if ($('ml4wControls')) $('ml4wControls').hidden = !state.ml4wShell;
+}
+if ($('ml4wShell')) {
+  $('ml4wShell').addEventListener('change', e => {
+    const v = !!e.target.checked;
+    state.ml4wShell = v;
+    if (v) { state.caelestiaShell = false; state.ambxstShell = false; syncCaelestiaShellUi(); syncAmbxstShellUi(); }
+    syncMl4wShellUi();
+    send({ t: 'ml4wShell', v });
+    renderThemes();
+  });
+}
+if ($('ml4wScheme')) {
+  $('ml4wScheme').addEventListener('change', e => {
+    state.ml4wScheme = e.target.value || 'ml4w';
+    send({ t: 'ml4wScheme', v: state.ml4wScheme });
+  });
+}
+if ($('ml4wHideTaskbar')) {
+  $('ml4wHideTaskbar').addEventListener('change', e => {
+    state.caelestiaHideTaskbar = !!e.target.checked;
+    if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
+    send({ t: 'caelestiaHideTaskbar', v: state.caelestiaHideTaskbar });
+  });
+}
+if ($('ml4wWinKey')) {
+  $('ml4wWinKey').addEventListener('change', e => {
+    state.caelestiaWinKey = !!e.target.checked;
+    if ($('caelestiaWinKey')) $('caelestiaWinKey').checked = state.caelestiaWinKey;
+    send({ t: 'caelestiaWinKey', v: state.caelestiaWinKey });
+  });
+}
+if ($('ml4wShellRow')) {
+  $('ml4wShellRow').addEventListener('click', e => {
+    const btn = e.target.closest('[data-ml4w-panel]');
+    if (!btn) return;
+    send({ t: 'ml4wPanel', v: btn.dataset.ml4wPanel });
+  });
+}
+function syncAmbxstShellUi() {
+  if ($('ambxstShell')) $('ambxstShell').checked = state.ambxstShell;
+  if ($('ambxstControls')) $('ambxstControls').hidden = !state.ambxstShell;
+}
+if ($('ambxstShell')) {
+  $('ambxstShell').addEventListener('change', e => {
+    const v = !!e.target.checked;
+    state.ambxstShell = v;
+    if (v) { state.caelestiaShell = false; state.ml4wShell = false; syncCaelestiaShellUi(); syncMl4wShellUi(); }
+    syncAmbxstShellUi();
+    send({ t: 'ambxstShell', v });
+    renderThemes();
+  });
+}
+if ($('ambxstPreset')) {
+  $('ambxstPreset').addEventListener('change', e => {
+    state.ambxstPreset = e.target.value || 'ambxst';
+    send({ t: 'ambxstPreset', v: state.ambxstPreset });
+  });
+}
+if ($('ambxstBarPos')) {
+  $('ambxstBarPos').addEventListener('change', e => {
+    state.ambxstBarPos = e.target.value || 'top';
+    send({ t: 'ambxstBarPos', v: state.ambxstBarPos });
+  });
+}
+if ($('ambxstHideTaskbar')) {
+  $('ambxstHideTaskbar').addEventListener('change', e => {
+    state.caelestiaHideTaskbar = !!e.target.checked;
+    if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ml4wHideTaskbar')) $('ml4wHideTaskbar').checked = state.caelestiaHideTaskbar;
+    send({ t: 'caelestiaHideTaskbar', v: state.caelestiaHideTaskbar });
+  });
+}
+if ($('ambxstWinKey')) {
+  $('ambxstWinKey').addEventListener('change', e => {
+    state.caelestiaWinKey = !!e.target.checked;
+    if ($('caelestiaWinKey')) $('caelestiaWinKey').checked = state.caelestiaWinKey;
+    if ($('ml4wWinKey')) $('ml4wWinKey').checked = state.caelestiaWinKey;
+    send({ t: 'caelestiaWinKey', v: state.caelestiaWinKey });
+  });
+}
+if ($('ambxstShellRow')) {
+  $('ambxstShellRow').addEventListener('click', e => {
+    const btn = e.target.closest('[data-ambxst-panel]');
+    if (!btn) return;
+    send({ t: 'ambxstPanel', v: btn.dataset.ambxstPanel });
   });
 }
 if ($('preferMpv')) {
@@ -2475,6 +2857,24 @@ function onHost(m) {
       if ($('caelestiaWsHotkey')) $('caelestiaWsHotkey').value = state.caelestiaWsHotkey;
       if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
       if ($('caelestiaWinKey')) $('caelestiaWinKey').checked = state.caelestiaWinKey;
+      state.ml4wAvailable = !!m.ml4wAvailable;
+      state.ml4wShell = !!m.ml4wShell;
+      state.ml4wScheme = m.ml4wScheme || 'ml4w';
+      if ($('ml4wShellRow')) $('ml4wShellRow').hidden = !state.ml4wAvailable;
+      syncMl4wShellUi();
+      if ($('ml4wScheme')) $('ml4wScheme').value = state.ml4wScheme;
+      if ($('ml4wHideTaskbar')) $('ml4wHideTaskbar').checked = state.caelestiaHideTaskbar;
+      if ($('ml4wWinKey')) $('ml4wWinKey').checked = state.caelestiaWinKey;
+      state.ambxstAvailable = !!m.ambxstAvailable;
+      state.ambxstShell = !!m.ambxstShell;
+      state.ambxstPreset = m.ambxstPreset || 'ambxst';
+      state.ambxstBarPos = m.ambxstBarPos || 'top';
+      if ($('ambxstShellRow')) $('ambxstShellRow').hidden = !state.ambxstAvailable;
+      syncAmbxstShellUi();
+      if ($('ambxstPreset')) $('ambxstPreset').value = state.ambxstPreset;
+      if ($('ambxstBarPos')) $('ambxstBarPos').value = state.ambxstBarPos;
+      if ($('ambxstHideTaskbar')) $('ambxstHideTaskbar').checked = state.caelestiaHideTaskbar;
+      if ($('ambxstWinKey')) $('ambxstWinKey').checked = state.caelestiaWinKey;
       if (typeof m.ramMb === 'number') state.ramMb = m.ramMb;
       updateRustGlHint(state.nativeActive, m.webview2MemMb);
       if ($('qualityProfile') && m.qualityProfile) $('qualityProfile').value = m.qualityProfile;
@@ -2568,6 +2968,40 @@ function onHost(m) {
     if ($('caelestiaWsHotkey')) $('caelestiaWsHotkey').value = state.caelestiaWsHotkey;
     if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
     if ($('caelestiaWinKey')) $('caelestiaWinKey').checked = state.caelestiaWinKey;
+    if ($('ml4wHideTaskbar')) $('ml4wHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ml4wWinKey')) $('ml4wWinKey').checked = state.caelestiaWinKey;
+    if ($('ambxstHideTaskbar')) $('ambxstHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ambxstWinKey')) $('ambxstWinKey').checked = state.caelestiaWinKey;
+    renderThemes();
+  } else if (m.t === 'ml4wState') {
+    state.ml4wShell = !!m.enabled;
+    if (typeof m.scheme === 'string' && m.scheme) state.ml4wScheme = m.scheme;
+    if (typeof m.hideTaskbar === 'boolean') state.caelestiaHideTaskbar = m.hideTaskbar;
+    if (typeof m.winKey === 'boolean') state.caelestiaWinKey = m.winKey;
+    syncMl4wShellUi();
+    if ($('ml4wScheme')) $('ml4wScheme').value = state.ml4wScheme;
+    if ($('ml4wHideTaskbar')) $('ml4wHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ml4wWinKey')) $('ml4wWinKey').checked = state.caelestiaWinKey;
+    if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('caelestiaWinKey')) $('caelestiaWinKey').checked = state.caelestiaWinKey;
+    if ($('ambxstHideTaskbar')) $('ambxstHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ambxstWinKey')) $('ambxstWinKey').checked = state.caelestiaWinKey;
+    renderThemes();
+  } else if (m.t === 'ambxstState') {
+    state.ambxstShell = !!m.enabled;
+    if (typeof m.preset === 'string' && m.preset) state.ambxstPreset = m.preset;
+    if (typeof m.barPos === 'string' && m.barPos) state.ambxstBarPos = m.barPos;
+    if (typeof m.hideTaskbar === 'boolean') state.caelestiaHideTaskbar = m.hideTaskbar;
+    if (typeof m.winKey === 'boolean') state.caelestiaWinKey = m.winKey;
+    syncAmbxstShellUi();
+    if ($('ambxstPreset')) $('ambxstPreset').value = state.ambxstPreset;
+    if ($('ambxstBarPos')) $('ambxstBarPos').value = state.ambxstBarPos;
+    if ($('ambxstHideTaskbar')) $('ambxstHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ambxstWinKey')) $('ambxstWinKey').checked = state.caelestiaWinKey;
+    if ($('caelestiaHideTaskbar')) $('caelestiaHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('caelestiaWinKey')) $('caelestiaWinKey').checked = state.caelestiaWinKey;
+    if ($('ml4wHideTaskbar')) $('ml4wHideTaskbar').checked = state.caelestiaHideTaskbar;
+    if ($('ml4wWinKey')) $('ml4wWinKey').checked = state.caelestiaWinKey;
     renderThemes();
   } else if (m.t === 'memStats') {
     state.ramMb = typeof m.ramMb === 'number' ? m.ramMb : state.ramMb;
@@ -2691,7 +3125,7 @@ function mockHost() {
   const bl = browserLang();
   const ql = queryLang();
   const eff = ql || bl;
-  onHost({ t: 'init', theme: 'papercut', params: {}, screen: { w: W * k, h: H * k }, autostart: false, lang: ql || 'auto', langEff: eff, langSys: bl, caelestiaAvailable: true, caelestiaShell: false, caelestiaScheme: 'caelestia', caelestiaHideTaskbar: false, caelestiaWinKey: true, caelestiaWsHotkey: 'alt' });
+  onHost({ t: 'init', theme: 'papercut', params: {}, screen: { w: W * k, h: H * k }, autostart: false, lang: ql || 'auto', langEff: eff, langSys: bl, caelestiaAvailable: true, caelestiaShell: false, caelestiaScheme: 'caelestia', caelestiaHideTaskbar: false, caelestiaWinKey: true, caelestiaWsHotkey: 'alt', ml4wAvailable: true, ml4wShell: false, ml4wScheme: 'ml4w', ambxstAvailable: true, ambxstShell: false, ambxstPreset: 'ambxst', ambxstBarPos: 'top' });
   onHost({ t: 'icons', vis: true, r });
   if (new URLSearchParams(location.search).has('updateDemo')) onHost({ t: 'updateState', version: '0.2.0', status: 'available', progress: -1 });
 }

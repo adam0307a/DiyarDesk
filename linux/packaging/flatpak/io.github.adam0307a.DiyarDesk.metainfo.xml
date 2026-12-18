@@ -60,6 +60,15 @@
   </screenshots>
 
   <releases>
+    <release version="0.6.1" date="2026-12-18">
+      <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.6.1</url>
+      <description>
+        <ul>
+          <li>Fixed garbled Wi-Fi SSIDs (emoji / non-Latin names) in Caelestia, ML4W and Ambxst shells by decoding netsh output as UTF-8</li>
+          <li>Ambxst Shell: removed the unnecessary rounded screen-frame border and its setting, and added an Auto-hide Notch option (on by default) that reveals the top notch on hover, panel open or notification</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-17">
       <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.6.0</url>
       <description>

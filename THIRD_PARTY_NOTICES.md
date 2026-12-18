@@ -79,3 +79,7 @@ The native Rust renderer (`diyardesk_gl.dll`) uses the following open-source cra
 ## Caelestia Shell (Hyprland / Quickshell Design Inspiration)
 
 `host/caelestia/*` is an original C#/WinForms GPL-3.0 desktop overlay implementation created for DiyarDesk, inspired by the visual aesthetic and bar/drawer workflow of Hyprland Quickshell / Caelestia Dots.
+
+## ML4W Shell (My Linux For Work / Quickshell Design Inspiration)
+
+`host/ml4w/*` is an original C#/WPF GPL-3.0 desktop shell overlay created for DiyarDesk, inspired by the layout, glass styling, and sidebar/dock workflow of Stephan Raabe's `mylinuxforwork/dotfiles` (https://github.com/mylinuxforwork/dotfiles). It uses DiyarDesk's own `dd.` badge and does not imply official ML4W endorsement or sponsorship.

@@ -33,15 +33,20 @@ class NativeSettingsForm : Form
     const uint EM_SETCUEBANNER = 0x1501;
 
     // Layout & controls
-    Panel topPanel, leftPanel, rightPanel, previewCard, previewHostWrap, previewFrame, paramsWrap, searchEmptyPanel, welcomeCard;
+    Panel topPanel, topHeaderRow, leftPanel, rightPanel, previewCard, prevHead, previewHostWrap, previewFrame, rightSplitter, paramsWrap, searchEmptyPanel, welcomeCard;
+    int userPreviewHeight = -1;
+    bool draggingPreviewSplit, splitHovered, syncingPreviewLayout, syncingTopLayout;
+    int splitDragStartY, splitDragStartH;
     FlowLayoutPanel topControlsFlow, themeGrid, categoryFlow, prevActions, welcomeQuizFlow, welcomeRecsFlow;
     Label brandLabel, engineBadge, titleLabel, subtitleLabel, themeNameLabel, themeDescLabel, previewFootLabel, previewRamHintLabel, savedLabel, searchEmptyLabel;
     StaticPreviewControl previewStaticCtrl;
     Label welcomeTitleLbl, welcomeBodyLbl, welcomeIconStatusLbl, welcomeRecLabel;
     TextBox searchBox;
-    CheckBox chkRustGl, chkCaelestiaShell, chkCaelestiaHideTaskbar, chkCaelestiaWinKey, chkLowMode, chkDisableAutoPause, chkFocusRules, chkIconIslands, chkSystemBridge, chkSolarSync, chkWindowAware, chkAutostart, chkAdaptive;
+    CheckBox chkRustGl, chkCaelestiaShell, chkMl4wShell, chkAmbxstShell, chkCaelestiaHideTaskbar, chkCaelestiaWinKey, chkLowMode, chkDisableAutoPause, chkFocusRules, chkIconIslands, chkSystemBridge, chkSolarSync, chkWindowAware, chkAutostart, chkAdaptive;
     ComboBox cmbLang, cmbDisplay, cmbPlaylist, cmbTransition, cmbTransitionSpeed, cmbCaelestiaScheme, cmbCaelestiaWsHotkey;
     const string CaelestiaCardId = "__caelestia-shell__";
+    const string Ml4wCardId = "__ml4w-shell__";
+    const string AmbxstCardId = "__ambxst-shell__";
     static readonly string[] CaelestiaSchemeIds = { "caelestia", "catppuccin", "tokyonight", "nord", "gruvbox", "emerald", "light", "dynamic" };
     static readonly string[] CaelestiaSchemeLabels = { "Caelestia Rose", "Catppuccin Mocha", "Tokyo Night", "Nord Frost", "Gruvbox Dark", "Emerald Forest", "Caelestia Light", "Dynamic Wallpaper" };
     Button btnSwitchWebView, btnDiag, btnPreviewPause, btnReseed, btnResetAll, btnClearSearch, btnExportPreset, btnImportPreset, btnImportTheme, btnRemoveTheme, btnWelcomeDismiss, btnSaveIcons, btnRestoreIcons;
@@ -305,12 +310,12 @@ class NativeSettingsForm : Form
         // --- Top header bar ---
         topPanel = new Panel();
         topPanel.Dock = DockStyle.Top;
-        topPanel.AutoSize = true;
-        topPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        topPanel.Padding = new Padding(S(20), S(12), S(20), S(10));
+        topPanel.AutoSize = false;
+        topPanel.Height = S(130);
+        topPanel.Padding = new Padding(S(18), S(10), S(18), S(8));
         topPanel.BackColor = colSurface;
 
-        var topHeaderRow = new Panel();
+        topHeaderRow = new Panel();
         topHeaderRow.Dock = DockStyle.Top;
         topHeaderRow.Height = S(36);
         topHeaderRow.BackColor = Color.Transparent;
@@ -362,10 +367,10 @@ class NativeSettingsForm : Form
 
         topControlsFlow = new FlowLayoutPanel();
         topControlsFlow.Dock = DockStyle.Top;
-        topControlsFlow.AutoSize = true;
-        topControlsFlow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        topControlsFlow.AutoSize = false;
+        topControlsFlow.Height = S(76);
         topControlsFlow.WrapContents = true;
-        topControlsFlow.Padding = new Padding(0, S(8), 0, 0);
+        topControlsFlow.Padding = new Padding(0, S(6), 0, 0);
         topControlsFlow.BackColor = Color.Transparent;
 
         chkRustGl = MakeCheckBox("Rust OpenGL");
@@ -486,6 +491,18 @@ class NativeSettingsForm : Form
             if (suppressEvents) return;
             host.SetCaelestiaShellFromUi(chkCaelestiaShell.Checked);
         };
+        chkMl4wShell = MakeCheckBox("ML4W Shell");
+        chkMl4wShell.CheckedChanged += delegate
+        {
+            if (suppressEvents) return;
+            host.SetMl4wShellFromUi(chkMl4wShell.Checked);
+        };
+        chkAmbxstShell = MakeCheckBox("Ambxst Shell");
+        chkAmbxstShell.CheckedChanged += delegate
+        {
+            if (suppressEvents) return;
+            host.SetAmbxstShellFromUi(chkAmbxstShell.Checked);
+        };
         cmbCaelestiaScheme = MakeCombo(S(145));
         cmbCaelestiaScheme.Items.AddRange(CaelestiaSchemeLabels);
         cmbCaelestiaScheme.SelectedIndexChanged += delegate
@@ -517,6 +534,8 @@ class NativeSettingsForm : Form
         };
 #if !HAS_WPF_VIDEO
         chkCaelestiaShell.Enabled = false;
+        chkMl4wShell.Enabled = false;
+        chkAmbxstShell.Enabled = false;
         cmbCaelestiaScheme.Enabled = false;
         cmbCaelestiaWsHotkey.Enabled = false;
         chkCaelestiaHideTaskbar.Enabled = false;
@@ -532,6 +551,8 @@ class NativeSettingsForm : Form
 
         topControlsFlow.Controls.Add(chkRustGl);
         topControlsFlow.Controls.Add(chkCaelestiaShell);
+        topControlsFlow.Controls.Add(chkMl4wShell);
+        topControlsFlow.Controls.Add(chkAmbxstShell);
         topControlsFlow.Controls.Add(cmbCaelestiaScheme);
         topControlsFlow.Controls.Add(cmbCaelestiaWsHotkey);
         topControlsFlow.Controls.Add(chkCaelestiaHideTaskbar);
@@ -558,11 +579,7 @@ class NativeSettingsForm : Form
         topPanel.Controls.Add(topControlsFlow);
         topPanel.Controls.Add(topHeaderRow);
         topPanel.Controls.Add(topBorder);
-        topPanel.Resize += delegate
-        {
-            int w = Math.Max(S(320), topPanel.ClientSize.Width - topPanel.Padding.Horizontal);
-            topControlsFlow.MaximumSize = new Size(w, 0);
-        };
+        topPanel.Resize += delegate { SyncTopPanelHeight(); };
 
         // --- Bottom status bar ---
         var bottomPanel = new Panel();
@@ -644,22 +661,23 @@ class NativeSettingsForm : Form
         // Right column (Preview + Parameters)
         rightPanel = new Panel();
         rightPanel.Dock = DockStyle.Right;
-        rightPanel.Width = S(440);
+        rightPanel.Width = S(458);
         rightPanel.Padding = new Padding(S(14), 0, 0, 0);
         rightPanel.BackColor = colBg;
+        rightPanel.Resize += delegate { SyncPreviewActionsLayout(); };
 
         // Preview card
         previewCard = new Panel();
         previewCard.Dock = DockStyle.Top;
-        previewCard.AutoSize = true;
-        previewCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        previewCard.Padding = new Padding(S(14));
+        previewCard.AutoSize = false;
+        previewCard.Height = S(310);
+        previewCard.Padding = new Padding(S(10));
         previewCard.BackColor = colSurface;
         previewCard.Resize += delegate { SyncPreviewActionsLayout(); };
 
-        var prevHead = new Panel();
+        prevHead = new Panel();
         prevHead.Dock = DockStyle.Top;
-        prevHead.Height = S(28);
+        prevHead.Height = S(26);
         prevHead.BackColor = Color.Transparent;
 
         themeNameLabel = new Label();
@@ -685,17 +703,23 @@ class NativeSettingsForm : Form
         themeDescLabel.Font = fontSmall;
         themeDescLabel.ForeColor = colMuted;
         themeDescLabel.AutoSize = true;
-        themeDescLabel.MaximumSize = new Size(S(392), S(54));
-        themeDescLabel.Padding = new Padding(0, S(4), 0, S(8));
+        themeDescLabel.MaximumSize = new Size(S(430), S(38));
+        themeDescLabel.Padding = new Padding(0, S(2), 0, S(5));
 
         previewHostWrap = new Panel();
         previewHostWrap.Dock = DockStyle.Top;
-        previewHostWrap.Height = S(224);
-        previewHostWrap.Padding = new Padding(1);
-        previewHostWrap.BackColor = colBorder;
+        previewHostWrap.Height = S(196);
+        previewHostWrap.Padding = new Padding(0);
+        previewHostWrap.BackColor = Color.FromArgb(14, 18, 24);
+        previewHostWrap.Paint += delegate(object sp, PaintEventArgs pe)
+        {
+            using (var pen = new Pen(colBorder))
+                pe.Graphics.DrawRectangle(pen, 0, 0, Math.Max(0, previewHostWrap.ClientSize.Width - 1), Math.Max(0, previewHostWrap.ClientSize.Height - 1));
+        };
+        previewHostWrap.Resize += delegate { SyncPreviewFrameAspect(); previewHostWrap.Invalidate(); };
 
         previewFrame = new Panel();
-        previewFrame.Dock = DockStyle.Fill;
+        previewFrame.Dock = DockStyle.None;
         previewFrame.BackColor = Color.FromArgb(14, 18, 24);
 
         previewStaticCtrl = new StaticPreviewControl();
@@ -707,32 +731,38 @@ class NativeSettingsForm : Form
 
         previewFootLabel = new Label();
         previewFootLabel.Dock = DockStyle.Top;
-        previewFootLabel.Height = S(22);
+        previewFootLabel.Height = S(20);
         previewFootLabel.Font = fontSmall;
         previewFootLabel.ForeColor = colMuted;
         previewFootLabel.TextAlign = ContentAlignment.MiddleLeft;
-        previewFootLabel.Padding = new Padding(0, S(4), 0, 0);
+        previewFootLabel.Padding = new Padding(0, S(3), 0, 0);
 
         previewRamHintLabel = new Label();
         previewRamHintLabel.Dock = DockStyle.Top;
         previewRamHintLabel.AutoSize = true;
         previewRamHintLabel.Font = fontSmall;
         previewRamHintLabel.ForeColor = colMuted;
-        previewRamHintLabel.MaximumSize = new Size(S(396), 0);
-        previewRamHintLabel.Padding = new Padding(0, S(3), 0, S(4));
+        previewRamHintLabel.MaximumSize = new Size(S(430), 0);
+        previewRamHintLabel.Padding = new Padding(0, S(2), 0, S(2));
 
         prevActions = new FlowLayoutPanel();
         prevActions.Dock = DockStyle.Top;
         prevActions.WrapContents = true;
         prevActions.AutoSize = false;
-        prevActions.Height = S(68);
-        prevActions.Padding = new Padding(0, S(6), 0, S(2));
+        prevActions.Height = S(34);
+        prevActions.Padding = new Padding(0, S(4), 0, 0);
         prevActions.BackColor = Color.Transparent;
 
         btnPreviewPause = MakeGhostButton("Pause preview");
+        btnPreviewPause.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnPreviewPause.Padding = new Padding(S(5), S(2), S(5), S(2));
+        btnPreviewPause.Margin = new Padding(0, 0, S(4), S(3));
         btnPreviewPause.Click += delegate { TogglePreviewPause(); };
 
         btnReseed = MakeGhostButton("Refresh");
+        btnReseed.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnReseed.Padding = new Padding(S(5), S(2), S(5), S(2));
+        btnReseed.Margin = new Padding(0, 0, S(4), S(3));
         btnReseed.Click += delegate
         {
             int seed = rng.Next(1, 999999);
@@ -740,6 +770,9 @@ class NativeSettingsForm : Form
         };
 
         btnResetAll = MakeGhostButton("Reset all");
+        btnResetAll.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnResetAll.Padding = new Padding(S(5), S(2), S(5), S(2));
+        btnResetAll.Margin = new Padding(0, 0, S(4), S(3));
         btnResetAll.Click += delegate
         {
             host.ResetThemeFromNative(Settings.Theme);
@@ -749,18 +782,27 @@ class NativeSettingsForm : Form
         };
 
         btnExportPreset = MakeGhostButton("Export");
+        btnExportPreset.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnExportPreset.Padding = new Padding(S(5), S(2), S(5), S(2));
+        btnExportPreset.Margin = new Padding(0, 0, S(4), S(3));
         btnExportPreset.Click += delegate
         {
             host.ExportPresetFromNative(this);
         };
 
         btnImportPreset = MakeGhostButton("Import");
+        btnImportPreset.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnImportPreset.Padding = new Padding(S(5), S(2), S(5), S(2));
+        btnImportPreset.Margin = new Padding(0, 0, S(4), S(3));
         btnImportPreset.Click += delegate
         {
             host.ImportPresetFromNative(this);
         };
 
         btnRemoveTheme = MakeGhostButton("Remove");
+        btnRemoveTheme.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnRemoveTheme.Padding = new Padding(S(5), S(2), S(5), S(2));
+        btnRemoveTheme.Margin = new Padding(0, 0, S(4), S(3));
         btnRemoveTheme.Visible = false;
         btnRemoveTheme.Click += delegate
         {
@@ -782,10 +824,52 @@ class NativeSettingsForm : Form
         previewCard.Controls.Add(prevHead);
         SyncPreviewActionsLayout();
 
-        var spacer = new Panel();
-        spacer.Dock = DockStyle.Top;
-        spacer.Height = S(10);
-        spacer.BackColor = Color.Transparent;
+        rightSplitter = new Panel();
+        rightSplitter.Dock = DockStyle.Top;
+        rightSplitter.Height = S(10);
+        rightSplitter.Cursor = Cursors.HSplit;
+        rightSplitter.BackColor = Color.Transparent;
+        rightSplitter.Paint += delegate(object sp, PaintEventArgs pe)
+        {
+            int gw = S(42), gh = S(3);
+            int gx = (rightSplitter.ClientSize.Width - gw) / 2;
+            int gy = (rightSplitter.ClientSize.Height - gh) / 2;
+            using (var br = new SolidBrush((splitHovered || draggingPreviewSplit) ? colAccent : colBorder))
+                pe.Graphics.FillRectangle(br, gx, gy, gw, gh);
+        };
+        rightSplitter.MouseEnter += delegate { splitHovered = true; rightSplitter.Invalidate(); };
+        rightSplitter.MouseLeave += delegate { splitHovered = false; rightSplitter.Invalidate(); };
+        rightSplitter.MouseDown += delegate(object sm, MouseEventArgs me)
+        {
+            if (me.Button != MouseButtons.Left || previewHostWrap == null) return;
+            draggingPreviewSplit = true;
+            splitDragStartY = Cursor.Position.Y;
+            splitDragStartH = previewHostWrap.Height;
+            rightSplitter.Capture = true;
+            rightSplitter.Invalidate();
+        };
+        rightSplitter.MouseMove += delegate
+        {
+            if (!draggingPreviewSplit) return;
+            int nextH = splitDragStartH + (Cursor.Position.Y - splitDragStartY);
+            userPreviewHeight = Math.Max(S(96), Math.Min(S(300), nextH));
+            SyncPreviewActionsLayout();
+        };
+        rightSplitter.MouseUp += delegate
+        {
+            if (!draggingPreviewSplit) return;
+            draggingPreviewSplit = false;
+            rightSplitter.Capture = false;
+            rightSplitter.Invalidate();
+            if (previewGl != null && previewGl.IsRunning)
+                PushScaledIconsToPreview(string.IsNullOrEmpty(lastIconsJson) ? host.GetLastIconsJson() : lastIconsJson);
+        };
+        rightSplitter.DoubleClick += delegate
+        {
+            userPreviewHeight = -1;
+            SyncPreviewActionsLayout();
+        };
+        tip.SetToolTip(rightSplitter, "Drag to resize preview & parameters (double-click to reset)");
 
         // Scrollable Parameters panel
         paramsWrap = new Panel();
@@ -795,7 +879,7 @@ class NativeSettingsForm : Form
         paramsWrap.BackColor = colSurface;
 
         rightPanel.Controls.Add(paramsWrap);
-        rightPanel.Controls.Add(spacer);
+        rightPanel.Controls.Add(rightSplitter);
         rightPanel.Controls.Add(previewCard);
 
         // Left column (Theme Collection)
@@ -982,6 +1066,7 @@ class NativeSettingsForm : Form
         Controls.Add(topPanel);
 
         ApplyPaletteToTree();
+        SyncTopPanelHeight();
     }
 
     CheckBox MakeCheckBox(string text)
@@ -1080,7 +1165,8 @@ class NativeSettingsForm : Form
             }
             else if (c == previewHostWrap)
             {
-                c.BackColor = colBorder;
+                c.BackColor = darkTheme ? Color.FromArgb(14, 18, 24) : Color.FromArgb(24, 28, 36);
+                c.Invalidate();
             }
 
             if (c is Button && c != btnSwitchWebView && c.Parent != categoryFlow && c.Parent != welcomeQuizFlow)
@@ -1233,6 +1319,16 @@ class NativeSettingsForm : Form
                 chkCaelestiaShell.Text = I18n.Ui("caelestiaShell");
                 tip.SetToolTip(chkCaelestiaShell, I18n.Ui("caelestiaShellTitle"));
             }
+            if (chkMl4wShell != null)
+            {
+                chkMl4wShell.Text = I18n.Ui("ml4wShell");
+                tip.SetToolTip(chkMl4wShell, I18n.Ui("ml4wShellTitle"));
+            }
+            if (chkAmbxstShell != null)
+            {
+                chkAmbxstShell.Text = I18n.Ui("ambxstShell");
+                tip.SetToolTip(chkAmbxstShell, I18n.Ui("ambxstShellTitle"));
+            }
             if (cmbCaelestiaScheme != null)
                 tip.SetToolTip(cmbCaelestiaScheme, I18n.Ui("caelestiaSchemeLabel"));
             if (cmbCaelestiaWsHotkey != null)
@@ -1291,9 +1387,11 @@ class NativeSettingsForm : Form
                 tip.SetToolTip(btnRemoveTheme, I18n.Ui("removeThemeTitle"));
             }
             if (previewRamHintLabel != null) previewRamHintLabel.Text = I18n.Ui("previewRamTip");
+            if (previewFootLabel != null) tip.SetToolTip(previewFootLabel, I18n.Ui("previewRamTip"));
             tip.SetToolTip(btnPreviewPause, I18n.Ui("previewToggleTitle"));
             savedLabel.Text = I18n.Ui("autosave");
             UpdatePreviewUiState();
+            SyncTopPanelHeight();
             SyncPreviewActionsLayout();
 
             cmbDisplay.Items.Clear();
@@ -1509,6 +1607,8 @@ class NativeSettingsForm : Form
         {
             chkRustGl.Checked = Settings.RustOpenGl;
             if (chkCaelestiaShell != null) chkCaelestiaShell.Checked = Settings.CaelestiaShell;
+            if (chkMl4wShell != null) chkMl4wShell.Checked = Settings.Ml4wShell;
+            if (chkAmbxstShell != null) chkAmbxstShell.Checked = Settings.AmbxstShell;
             if (cmbCaelestiaScheme != null)
             {
                 int sIdx = Array.IndexOf(CaelestiaSchemeIds, (Settings.CaelestiaScheme ?? "caelestia").ToLowerInvariant());
@@ -1526,10 +1626,11 @@ class NativeSettingsForm : Form
             for (int i = 0; i < themeCards.Count; i++)
             {
                 if (string.Equals(themeCards[i].ThemeId, CaelestiaCardId, StringComparison.OrdinalIgnoreCase))
-                {
                     themeCards[i].SetSelected(Settings.CaelestiaShell);
-                    break;
-                }
+                else if (string.Equals(themeCards[i].ThemeId, Ml4wCardId, StringComparison.OrdinalIgnoreCase))
+                    themeCards[i].SetSelected(Settings.Ml4wShell);
+                else if (string.Equals(themeCards[i].ThemeId, AmbxstCardId, StringComparison.OrdinalIgnoreCase))
+                    themeCards[i].SetSelected(Settings.AmbxstShell);
             }
             chkLowMode.Checked = Settings.LowMode;
             chkDisableAutoPause.Checked = Settings.DisableAutoPause;
@@ -1731,6 +1832,141 @@ class NativeSettingsForm : Form
         return bmp;
     }
 
+    Bitmap GetMl4wCardThumb()
+    {
+        Bitmap cached;
+        if (thumbCache.TryGetValue(Ml4wCardId, out cached) && cached != null) return cached;
+        int w = 320, h = 180;
+        var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var bg = new LinearGradientBrush(new Rectangle(0, 0, w, h), Color.FromArgb(11, 17, 19), Color.FromArgb(20, 76, 84), 35f))
+                g.FillRectangle(bg, 0, 0, w, h);
+
+            // Diagonal cyan streaks matching ML4W aesthetic
+            using (var rayPen = new Pen(Color.FromArgb(46, 123, 232, 232), 6f))
+            {
+                g.DrawLine(rayPen, 80, 180, 235, 0);
+                g.DrawLine(rayPen, 120, 180, 275, 0);
+            }
+
+            using (var glassBr = new SolidBrush(Color.FromArgb(224, 13, 21, 24)))
+            using (var glassPen = new Pen(Color.FromArgb(135, 94, 212, 212), 1.1f))
+            using (var cyanBr = new SolidBrush(Color.FromArgb(123, 232, 232)))
+            using (var ctrlBr = new SolidBrush(Color.FromArgb(25, 39, 44)))
+            using (var mutedBr = new SolidBrush(Color.FromArgb(110, 145, 152)))
+            {
+                // Top floating status pill bar
+                var topRect = new Rectangle(96, 8, 128, 15);
+                g.FillRectangle(glassBr, topRect);
+                g.DrawRectangle(glassPen, topRect);
+                g.FillEllipse(cyanBr, 108, 11, 9, 9);
+                g.FillRectangle(mutedBr, 146, 13, 28, 5);
+                g.FillRectangle(cyanBr, 206, 11, 12, 9);
+
+                // Left wallpaper sidebar
+                var leftRect = new Rectangle(8, 8, 58, 164);
+                g.FillRectangle(glassBr, leftRect);
+                g.DrawRectangle(glassPen, leftRect);
+                g.FillRectangle(ctrlBr, 14, 14, 46, 10);
+                for (int r = 0; r < 3; r++)
+                {
+                    for (int c = 0; c < 2; c++)
+                    {
+                        g.FillRectangle(ctrlBr, 14 + c * 24, 34 + r * 26, 20, 20);
+                    }
+                }
+
+                // Right control center sidebar
+                var rightRect = new Rectangle(254, 8, 58, 164);
+                g.FillRectangle(glassBr, rightRect);
+                g.DrawRectangle(glassPen, rightRect);
+                g.FillRectangle(ctrlBr, 260, 15, 46, 12);
+                g.FillRectangle(cyanBr, 260, 38, 34, 4);
+                g.FillRectangle(cyanBr, 260, 50, 26, 4);
+                g.FillRectangle(cyanBr, 288, 72, 16, 8);
+                g.FillRectangle(cyanBr, 288, 86, 16, 8);
+
+                // Center Walker launcher popup
+                var launchRect = new Rectangle(112, 54, 98, 66);
+                g.FillRectangle(glassBr, launchRect);
+                g.DrawRectangle(glassPen, launchRect);
+                g.FillRectangle(ctrlBr, 119, 61, 84, 10);
+                g.FillRectangle(cyanBr, 119, 76, 84, 12);
+                g.FillRectangle(ctrlBr, 119, 92, 84, 10);
+
+                // Bottom floating dock
+                var dockRect = new Rectangle(122, 154, 76, 18);
+                g.FillRectangle(glassBr, dockRect);
+                g.DrawRectangle(glassPen, dockRect);
+                g.FillRectangle(cyanBr, 129, 159, 8, 8);
+                g.FillRectangle(mutedBr, 143, 159, 8, 8);
+                g.FillRectangle(mutedBr, 156, 159, 8, 8);
+                g.FillRectangle(mutedBr, 169, 159, 8, 8);
+            }
+        }
+        thumbCache[Ml4wCardId] = bmp;
+        return bmp;
+    }
+
+    Bitmap GetAmbxstCardThumb()
+    {
+        Bitmap cached;
+        if (thumbCache.TryGetValue(AmbxstCardId, out cached) && cached != null) return cached;
+        int w = 320, h = 180;
+        var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var bg = new SolidBrush(Color.FromArgb(24, 18, 18)))
+                g.FillRectangle(bg, 0, 0, w, h);
+
+            // Retro Ambxst 4-color horizontal stripes
+            Color[] stripes = {
+                Color.FromArgb(124, 182, 128),
+                Color.FromArgb(118, 152, 156),
+                Color.FromArgb(244, 180, 38),
+                Color.FromArgb(228, 66, 52)
+            };
+            for (int i = 0; i < stripes.Length; i++)
+            {
+                using (var sb = new SolidBrush(stripes[i]))
+                    g.FillRectangle(sb, 0, 62 + i * 14, w, 14);
+            }
+
+            using (var panelBr = new SolidBrush(Color.FromArgb(236, 16, 12, 12)))
+            using (var borderPen = new Pen(Color.FromArgb(180, 244, 168, 150), 1.2f))
+            using (var coralBr = new SolidBrush(Color.FromArgb(244, 168, 150)))
+            using (var mutedBr = new SolidBrush(Color.FromArgb(150, 120, 115)))
+            {
+                // Attached top bar
+                g.FillRectangle(panelBr, 0, 0, w, 18);
+                // Top Notch Dashboard popup
+                var notchRect = new Rectangle(76, 12, 168, 64);
+                g.FillRectangle(panelBr, notchRect);
+                g.DrawRectangle(borderPen, notchRect);
+                g.FillEllipse(coralBr, 92, 24, 28, 28);
+                g.FillRectangle(coralBr, 130, 24, 62, 12);
+                g.FillRectangle(mutedBr, 130, 42, 98, 22);
+
+                // Center Ambxst crest dot
+                g.FillEllipse(panelBr, 136, 86, 48, 48);
+                g.DrawEllipse(borderPen, 136, 86, 48, 48);
+                g.FillEllipse(coralBr, 148, 98, 24, 24);
+
+                // Bottom floating dock
+                var dockRect = new Rectangle(104, 152, 112, 18);
+                g.FillRectangle(panelBr, dockRect);
+                g.DrawRectangle(borderPen, dockRect);
+                for (int d = 0; d < 5; d++)
+                    g.FillRectangle(d == 0 ? coralBr : mutedBr, 114 + d * 19, 157, 10, 8);
+            }
+        }
+        thumbCache[AmbxstCardId] = bmp;
+        return bmp;
+    }
+
     static Bitmap DecodeThumbScaled(string filePath, int maxWidth)
     {
 #if HAS_WIC_WEBP
@@ -1867,6 +2103,38 @@ class NativeSettingsForm : Form
             };
             themeCards.Add(cCard);
             themeGrid.Controls.Add(cCard);
+
+            string mTitle = I18n.Ui("ml4wShell");
+            string mReady = I18n.Ui("ml4wCardBadge");
+            string mPill = I18n.Ui("ml4wPillLinux");
+            Color[] mGrad = new Color[] { Color.FromArgb(11, 17, 19), Color.FromArgb(20, 76, 84), Color.FromArgb(123, 232, 232) };
+            var mCard = new ThemeCardControl(Ml4wCardId, mTitle, "widgets", mGrad, GetMl4wCardThumb(), activeBadge, mReady, "light", mPill, fontBold, fontSmall);
+            mCard.Size = new Size(cardW, cardH);
+            mCard.Margin = new Padding(0, 0, S(10), S(10));
+            mCard.SetPalette(colCard, colCardHover, colBorder, colText, colMuted, colAccent, colAccentSoft);
+            mCard.SetSelected(Settings.Ml4wShell);
+            mCard.Click += delegate
+            {
+                host.SetMl4wShellFromUi(!Settings.Ml4wShell);
+            };
+            themeCards.Add(mCard);
+            themeGrid.Controls.Add(mCard);
+
+            string aTitle = I18n.Ui("ambxstShell");
+            string aReady = I18n.Ui("ambxstCardBadge");
+            string aPill = I18n.Ui("ambxstPillLinux");
+            Color[] aGrad = new Color[] { Color.FromArgb(24, 18, 18), Color.FromArgb(148, 62, 52), Color.FromArgb(244, 168, 150) };
+            var aCard = new ThemeCardControl(AmbxstCardId, aTitle, "widgets", aGrad, GetAmbxstCardThumb(), activeBadge, aReady, "light", aPill, fontBold, fontSmall);
+            aCard.Size = new Size(cardW, cardH);
+            aCard.Margin = new Padding(0, 0, S(10), S(10));
+            aCard.SetPalette(colCard, colCardHover, colBorder, colText, colMuted, colAccent, colAccentSoft);
+            aCard.SetSelected(Settings.AmbxstShell);
+            aCard.Click += delegate
+            {
+                host.SetAmbxstShellFromUi(!Settings.AmbxstShell);
+            };
+            themeCards.Add(aCard);
+            themeGrid.Controls.Add(aCard);
         }
 #endif
 
@@ -1955,6 +2223,16 @@ class NativeSettingsForm : Form
                 string cKeywords = ("caelestia shell linux rice hyprland quickshell bar dashboard launcher panel widget masaüstü kabuk " + I18n.Ui("caelestiaBannerDesc")).ToLowerInvariant();
                 textMatch = cKeywords.Contains(q);
             }
+            if (!textMatch && string.Equals(c.ThemeId, Ml4wCardId, StringComparison.OrdinalIgnoreCase))
+            {
+                string mKeywords = ("ml4w mylinuxforwork dotfiles linux rice hyprland quickshell sidebar dock walker top bar wallpaper picker masaüstü kabuk " + I18n.Ui("ml4wBannerDesc")).ToLowerInvariant();
+                textMatch = mKeywords.Contains(q);
+            }
+            if (!textMatch && string.Equals(c.ThemeId, AmbxstCardId, StringComparison.OrdinalIgnoreCase))
+            {
+                string aKeywords = ("ambxst axenide quickshell notch kanagawa gruvbox oled spongebob manga win95 frutiger aero bar dock presets masaüstü kabuk " + I18n.Ui("ambxstBannerDesc")).ToLowerInvariant();
+                textMatch = aKeywords.Contains(q);
+            }
             bool match = catMatch && textMatch;
             c.Visible = match;
             if (match) visibleCount++;
@@ -2011,6 +2289,10 @@ class NativeSettingsForm : Form
         {
             if (string.Equals(themeCards[i].ThemeId, CaelestiaCardId, StringComparison.OrdinalIgnoreCase))
                 themeCards[i].SetSelected(Settings.CaelestiaShell);
+            else if (string.Equals(themeCards[i].ThemeId, Ml4wCardId, StringComparison.OrdinalIgnoreCase))
+                themeCards[i].SetSelected(Settings.Ml4wShell);
+            else if (string.Equals(themeCards[i].ThemeId, AmbxstCardId, StringComparison.OrdinalIgnoreCase))
+                themeCards[i].SetSelected(Settings.AmbxstShell);
             else
                 themeCards[i].SetSelected(string.Equals(themeCards[i].ThemeId, id, StringComparison.OrdinalIgnoreCase));
         }
@@ -2498,25 +2780,167 @@ class NativeSettingsForm : Form
         btnAudioPlay.Text = play == 1 ? I18n.Ui("audioPause") : I18n.Ui("audioPlay");
     }
 
+    void SyncTopPanelHeight()
+    {
+        if (topPanel == null || topHeaderRow == null || topControlsFlow == null || IsDisposed || syncingTopLayout) return;
+        syncingTopLayout = true;
+        try
+        {
+            int panelW = topPanel.ClientSize.Width;
+            int availW;
+            if (panelW >= S(360))
+                availW = panelW - topPanel.Padding.Horizontal;
+            else if (ClientSize.Width >= S(360))
+                availW = ClientSize.Width - topPanel.Padding.Horizontal;
+            else
+                availW = S(1160);
+            availW = Math.Max(S(320), availW);
+
+            topControlsFlow.MaximumSize = new Size(availW, 0);
+            if (topControlsFlow.Width != availW) topControlsFlow.Width = availW;
+
+            Size pref = topControlsFlow.GetPreferredSize(new Size(availW, 0));
+            int flowH = Math.Max(S(30), pref.Height + S(2));
+            if (Math.Abs(topControlsFlow.Height - flowH) >= 2) topControlsFlow.Height = flowH;
+            topControlsFlow.PerformLayout();
+
+            int maxBottom = 0;
+            foreach (Control cc in topControlsFlow.Controls)
+            {
+                if (!cc.Visible) continue;
+                int b = cc.Bottom + cc.Margin.Bottom;
+                if (b > maxBottom) maxBottom = b;
+            }
+            if (maxBottom > 0)
+            {
+                flowH = Math.Max(S(30), maxBottom + topControlsFlow.Padding.Bottom + S(2));
+                if (Math.Abs(topControlsFlow.Height - flowH) >= 2) topControlsFlow.Height = flowH;
+            }
+
+            int targetTopH = topHeaderRow.Height + flowH + topPanel.Padding.Vertical + 1;
+            if (Math.Abs(topPanel.Height - targetTopH) >= 2)
+                topPanel.Height = targetTopH;
+        }
+        finally
+        {
+            syncingTopLayout = false;
+        }
+    }
+
+    void SyncPreviewFrameAspect()
+    {
+        if (previewHostWrap == null || previewFrame == null || IsDisposed) return;
+        int innerW = Math.Max(32, previewHostWrap.ClientSize.Width - 2);
+        int innerH = Math.Max(24, previewHostWrap.ClientSize.Height - 2);
+        Rectangle scr = Screen.PrimaryScreen.Bounds;
+        double aspect = (scr.Width > 0 && scr.Height > 0)
+            ? Math.Max(1.33, Math.Min(2.39, (double)scr.Width / scr.Height))
+            : (16.0 / 9.0);
+
+        int targetW = innerW;
+        int targetH = (int)Math.Round(targetW / aspect);
+        if (targetH > innerH)
+        {
+            targetH = innerH;
+            targetW = (int)Math.Round(targetH * aspect);
+        }
+        targetW = Math.Max(32, Math.Min(innerW, targetW));
+        targetH = Math.Max(24, Math.Min(innerH, targetH));
+
+        int x = 1 + (innerW - targetW) / 2;
+        int y = 1 + (innerH - targetH) / 2;
+        var nextBounds = new Rectangle(x, y, targetW, targetH);
+        if (previewFrame.Bounds != nextBounds)
+        {
+            previewFrame.Bounds = nextBounds;
+            if (previewGl != null && previewGl.IsRunning)
+                PushScaledIconsToPreview(string.IsNullOrEmpty(lastIconsJson) ? host.GetLastIconsJson() : lastIconsJson);
+        }
+    }
+
     void SyncPreviewActionsLayout()
     {
-        if (previewCard == null || prevActions == null || IsDisposed) return;
-        int availW = previewCard.ClientSize.Width - previewCard.Padding.Horizontal;
-        if (availW < S(220)) availW = S(396);
-        if (previewRamHintLabel != null) previewRamHintLabel.MaximumSize = new Size(availW, 0);
-        prevActions.MaximumSize = new Size(availW, 0);
-        Size pref = prevActions.GetPreferredSize(new Size(availW, 0));
-        int targetH = Math.Max(S(36), pref.Height + S(4));
-        if (prevActions.Height != targetH) prevActions.Height = targetH;
-        prevActions.PerformLayout();
-        previewCard.PerformLayout();
-        if (rightPanel != null) rightPanel.PerformLayout();
+        if (previewCard == null || prevActions == null || IsDisposed || syncingPreviewLayout) return;
+        syncingPreviewLayout = true;
+        try
+        {
+            int availW = previewCard.ClientSize.Width - previewCard.Padding.Horizontal;
+            if (availW < S(220)) availW = S(420);
+            if (themeDescLabel != null) themeDescLabel.MaximumSize = new Size(availW, S(38));
+            if (previewRamHintLabel != null) previewRamHintLabel.MaximumSize = new Size(availW, 0);
+
+            prevActions.MaximumSize = new Size(availW, 0);
+            if (prevActions.Width != availW) prevActions.Width = availW;
+            Size pref = prevActions.GetPreferredSize(new Size(availW, 0));
+            int targetActH = Math.Max(S(30), pref.Height + S(2));
+            if (Math.Abs(prevActions.Height - targetActH) >= 2) prevActions.Height = targetActH;
+            prevActions.PerformLayout();
+
+            int actBottom = 0;
+            foreach (Control cc in prevActions.Controls)
+            {
+                if (!cc.Visible) continue;
+                int b = cc.Bottom + cc.Margin.Bottom;
+                if (b > actBottom) actBottom = b;
+            }
+            if (actBottom > 0)
+            {
+                targetActH = Math.Max(S(30), actBottom + prevActions.Padding.Bottom + S(2));
+                if (Math.Abs(prevActions.Height - targetActH) >= 2) prevActions.Height = targetActH;
+            }
+
+            int rightH = rightPanel != null ? rightPanel.ClientSize.Height : 0;
+            if (previewRamHintLabel != null)
+                previewRamHintLabel.Visible = rightH > S(180) ? (rightH >= S(700)) : false;
+
+            int headH = prevHead != null ? prevHead.Height : S(26);
+            int descH = themeDescLabel != null ? Math.Min(S(38), themeDescLabel.GetPreferredSize(new Size(availW, S(38))).Height) : 0;
+            int footH = previewFootLabel != null ? previewFootLabel.Height : S(20);
+            int ramH = (previewRamHintLabel != null && previewRamHintLabel.Visible)
+                ? previewRamHintLabel.GetPreferredSize(new Size(availW, 0)).Height
+                : 0;
+            int splitH = rightSplitter != null ? rightSplitter.Height : S(10);
+            int chromeH = headH + descH + footH + ramH + targetActH + previewCard.Padding.Vertical + splitH;
+
+            if (rightH > S(180) && previewHostWrap != null)
+            {
+                int targetPrevH;
+                if (userPreviewHeight >= 0)
+                {
+                    int maxDragH = Math.Max(S(100), rightH - S(150) - chromeH);
+                    targetPrevH = Math.Max(S(96), Math.Min(maxDragH, userPreviewHeight));
+                }
+                else
+                {
+                    int minParamsH = Math.Max(S(220), (int)(rightH * 0.44));
+                    int maxPrevH = Math.Max(S(100), rightH - minParamsH - chromeH);
+                    int desired = previewPaused ? Math.Min(S(110), maxPrevH) : Math.Min(S(210), maxPrevH);
+                    targetPrevH = Math.Max(S(100), Math.Min(S(260), desired));
+                }
+                if (Math.Abs(previewHostWrap.Height - targetPrevH) >= 2)
+                    previewHostWrap.Height = targetPrevH;
+            }
+
+            int prevH = previewHostWrap != null ? previewHostWrap.Height : S(196);
+            int targetCardH = headH + descH + prevH + footH + ramH + targetActH + previewCard.Padding.Vertical;
+            if (Math.Abs(previewCard.Height - targetCardH) >= 2)
+                previewCard.Height = targetCardH;
+
+            SyncPreviewFrameAspect();
+            previewCard.PerformLayout();
+            if (rightPanel != null) rightPanel.PerformLayout();
+        }
+        finally
+        {
+            syncingPreviewLayout = false;
+        }
     }
 
     // --- Live Rust OpenGL 3.3 Preview ---
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        SyncTopPanelHeight();
         SyncPreviewActionsLayout();
         if (!previewPaused) StartPreviewGl();
         UpdatePreviewUiState();
@@ -2717,6 +3141,11 @@ class NativeSettingsForm : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        if (WindowState != FormWindowState.Minimized)
+        {
+            SyncTopPanelHeight();
+            SyncPreviewActionsLayout();
+        }
         if (previewGl != null && previewGl.IsRunning)
         {
             previewGl.SetPaused(previewPaused || WindowState == FormWindowState.Minimized);

@@ -331,7 +331,7 @@ static class IpcControlClient
         // args starts at "--ctl"
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: DiyarDesk.exe --ctl <status|setwp|setprop|switcher|caelestia|next|prev|transition|apply-preset|icon-snapshot|focus-rules|icon-islands|pause|play|toggle|random|lowmode|solar|window-aware|system-bridge|playlist|reload|exit> [args...]");
+            Console.Error.WriteLine("Usage: DiyarDesk.exe --ctl <status|setwp|setprop|switcher|caelestia|ml4w|ambxst|next|prev|transition|apply-preset|icon-snapshot|focus-rules|icon-islands|pause|play|toggle|random|lowmode|solar|window-aware|system-bridge|playlist|reload|exit> [args...]");
             return 2;
         }
         bool asJson = false;
@@ -369,6 +369,16 @@ static class IpcControlClient
             req["style"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "status";
         }
         else if (cmd == "caelestia")
+        {
+            req["action"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "toggle";
+            if (positional.Count >= 3) req["arg"] = positional[2].ToLowerInvariant();
+        }
+        else if (cmd == "ml4w")
+        {
+            req["action"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "toggle";
+            if (positional.Count >= 3) req["arg"] = positional[2].ToLowerInvariant();
+        }
+        else if (cmd == "ambxst")
         {
             req["action"] = positional.Count >= 2 ? positional[1].ToLowerInvariant() : "toggle";
             if (positional.Count >= 3) req["arg"] = positional[2].ToLowerInvariant();

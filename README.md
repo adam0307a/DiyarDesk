@@ -9,7 +9,7 @@
 [![Platforms](https://img.shields.io/badge/Platforms-Win%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Tablet-6e56cf.svg)](#quick-install--download)
 [![Privacy: Zero Telemetry](https://img.shields.io/badge/Telemetry-Zero%20%C2%B7%20100%25%20Offline-1f6feb.svg)](#features)
 
-**English** · [Türkçe](#türkçe) · [Download (v0.6.0)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Mode](#native-rust--opengl-33-mode-zero-webview2) · [Benchmarks](docs/BENCHMARKS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Threat Model](docs/THREAT_MODEL.md) · [39 Themes](#included-themes-39-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
+**English** · [Türkçe](#türkçe) · [Download (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Mode](#native-rust--opengl-33-mode-zero-webview2) · [Benchmarks](docs/BENCHMARKS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Threat Model](docs/THREAT_MODEL.md) · [39 Themes](#included-themes-39-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
 
 ![DiyarDesk — Adaptive Wallpaper Showcase](docs/images/showcase-hero.webp)
 
@@ -19,7 +19,7 @@ DiyarDesk turns the space around your desktop icons into a living interactive la
 
 ## Quick Install & Download
 
-Download prebuilt installers from **[GitHub Releases (v0.6.0)](https://github.com/adam0307a/DiyarDesk/releases/latest)**:
+Download prebuilt installers from **[GitHub Releases (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest)**:
 
 - **Windows (x64):** `DiyarDesk-*-win-x64-Setup.exe` *(NSIS installer; `winget` package `DiyarDesk.DiyarDesk` submitted at [`microsoft/winget-pkgs#488642`](https://github.com/microsoft/winget-pkgs/pull/488642))*
 - **Linux:** `.deb` (Debian/Ubuntu), `.pkg.tar.zst` (Arch), or portable `.tar.gz`
@@ -135,7 +135,8 @@ All **39 built-in themes** are free, unlocked, localized in 8 languages, equippe
 
 - **Adaptive icon & window reaction:** tracks live desktop icon positions (Windows Shell, KDE Plasma `IconSpy`, GVfs/Xfce) and open window bounds in real time, with **Smart Icon Islands** clustering and icon layout snapshot save/restore on Windows.
 - **Zero-WebView2 Rust OpenGL 3.3 engine:** native GPU rendering for all 39 themes + native Settings UI with optional live/static preview toggle, cutting **~1.5 GB RAM (`605 MB` vs `2,132 MB` in WebView2 mode)** on Windows.
-- **Caelestia Shell for Windows (`host/caelestia/`):** optional Linux-inspired Material 3 desktop shell with 8 palettes + wallpaper accent sync, direct COM virtual desktop switching (`Alt+1..5` + configurable hotkeys), live open-apps dock (`Min`/`Max`/`Close`), solo `Win`-key App Launcher (`Apps`/`>wall`/`>scheme`/`>cmd`/math), Dashboard, Utilities drawer (`Ctrl+Alt+U`) with crash-safe Windows Taskbar hiding, and Session overlay (`Ctrl+Alt+P`).
+- **Caelestia Shell for Windows (`host/caelestia/`):** optional Linux-inspired Material 3 desktop shell (inspired by **Caelestia Dots / Hyprland Quickshell**) with 8 palettes + wallpaper accent sync, direct COM virtual desktop switching (`Alt+1..5` + configurable hotkeys) with 2-plane GPU workspace transitions (`Slide`, `Vertical`, `Zoom`, `Fade`), live open-apps dock (`Min`/`Max`/`Close`), solo `Win`-key App Launcher (`Apps`/`>wall`/`>scheme`/`>cmd`/math), Dashboard, **Hyprland Mode** (configurable outer/inner window gaps & master-stack Auto-Tile), Utilities drawer (`Ctrl+Alt+U`) with crash-safe Windows Taskbar hiding, and Session overlay (`Ctrl+Alt+P`).
+- **ML4W Shell for Windows (`host/ml4w/`):** optional floating glass desktop shell inspired by Stephan Raabe's [`mylinuxforwork/dotfiles`](https://github.com/mylinuxforwork/dotfiles), featuring a smart-sizing floating top bar & smart auto-hiding bottom dock, left wallpaper sidebar, right Control Center (`Ctrl+Alt+S`) with audio/brightness/blue-light/theme controls, Walker-style launcher, **Hyprland Mode** (configurable outer/inner gaps & master-stack Auto-Tile), 2-plane GPU workspace transitions, and crash-safe Windows Taskbar hiding.
 - **`swww`-style GPU Transitions & Floating Glass Theme Switcher:** 8 OpenGL shader transitions (`Grow`, `Wipe`, `Wave`, `Outer`, `Center`, `Fade`, `Random`, `None`) with zero idle VRAM overhead, 5-card glass coverflow (`Ctrl+Alt+T`), and Quick-Step OSD (`Ctrl+Alt+Left/Right`).
 - **Multi-monitor & Virtual Desktops:** Primary, Independent, Span, and Duplicate modes, plus persistent `O(1)` memory across Windows Virtual Desktops.
 - **Smart power & Eco Mode:** 15 FPS Eco Mode, automatic pause on maximized/fullscreen windows, games, meetings, lock screen, RDP, and Battery Saver (with optional *Disable auto-pause*).
@@ -245,6 +246,7 @@ Thank you to everyone who has helped build and improve DiyarDesk:
 ## Credits and License
 
 - **Native Rust + OpenGL 3.3 Core Porting & Verification:** Theme ports in `native/diyardesk-gl/` follow the ground-truth recording, FNV-1a source fingerprinting, and differential verification workflow inspired by **[@erkamyaman](https://github.com/erkamyaman)**'s [rust-anything](https://github.com/erkamyaman/rust-anything).
+- **Desktop Shell Design Inspirations:** DiyarDesk's Windows desktop shell overlays take visual and workflow inspiration from **Caelestia Shell / Caelestia Dots** (Hyprland + Quickshell) for `host/caelestia/` and **ML4W** ([`mylinuxforwork/dotfiles`](https://github.com/mylinuxforwork/dotfiles) by Stephan Raabe) for `host/ml4w/`. Both are independent original C#/WPF GPL-3.0 implementations with no official affiliation or endorsement (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 Source code and included theme assets are licensed under [GPL-3.0](LICENSE). Third-party dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [NOTICE](NOTICE), and [TRADEMARKS.md](TRADEMARKS.md).
 
@@ -258,7 +260,7 @@ If you enjoy DiyarDesk, starring the repository helps more people discover it �
 
 ## Türkçe
 
-[English](#diyardesk) · **Türkçe** · [Sürümleri İndir (v0.6.0)](https://github.com/adam0307a/DiyarDesk/releases/latest)
+[English](#diyardesk) · **Türkçe** · [Sürümleri İndir (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest)
 
 **Masaüstü simgelerinizi manzaranın bir parçasına dönüştüren uyarlanabilir duvar kağıdı — WebView2'siz yerel Rust + OpenGL 3.3 Core motoruyla.**
 
@@ -292,7 +294,8 @@ Windows'ta DiyarDesk, **39 yerleşik temanın tamamını** yerel **Rust + OpenGL
 
 ### 39 Dahili Tema ve Öne Çıkan Özellikler
 
-- **Windows için Caelestia Shell ve `swww` GPU Geçişleri:** Material 3 sol çubuk, 8 renk paleti, doğrudan COM sanal masaüstü geçişi (`Alt+1..5`), canlı açık uygulamalar rıhtımı (`Min`/`Max`/`Kapat`), `Win` tuşlu Uygulama Başlatıcısı, Pano/Araçlar çekmecesi (`Ctrl+Alt+U`, çökme korumalı Windows Görev Çubuğu gizleme), Oturum menüsü (`Ctrl+Alt+P`), `swww` tarzı 8 GPU duvar kağıdı geçişi ve **Kayan Cam Tema Değiştirici (`Ctrl+Alt+T` / `Ctrl+Alt+Sol/Sağ`)**.
+- **Windows için Caelestia Shell (`host/caelestia/`) ve `swww` GPU Geçişleri:** **Caelestia Dots / Hyprland Quickshell**'den esinlenen Material 3 sol çubuk, 8 renk paleti, doğrudan COM sanal masaüstü geçişi (`Alt+1..5`) ile 2 düzlemli GPU workspace animasyonları (`Slide`, `Vertical`, `Zoom`, `Fade`), canlı açık uygulamalar rıhtımı (`Min`/`Max`/`Kapat`), `Win` tuşlu Uygulama Başlatıcısı, Pano/Araçlar çekmecesi (`Ctrl+Alt+U`, çökme korumalı Windows Görev Çubuğu gizleme ve **Hyprland Mode** dış/iç pencere boşluğu + Auto-Tile), Oturum menüsü (`Ctrl+Alt+P`), `swww` tarzı 8 GPU duvar kağıdı geçişi ve **Kayan Cam Tema Değiştirici (`Ctrl+Alt+T` / `Ctrl+Alt+Sol/Sağ`)**.
+- **Windows için ML4W Shell (`host/ml4w/`):** Stephan Raabe'nin [`mylinuxforwork/dotfiles`](https://github.com/mylinuxforwork/dotfiles) tasarımından esinlenen kayan cam üst bar, akıllı gizlenen alt dock, sol duvar kağıdı kenar çubuğu, sağ Kontrol Merkezi (`Ctrl+Alt+S`; ses, parlaklık, mavi ışık filtresi, tema seçici), Walker tarzı başlatıcı, **Hyprland Mode** (ayarlanabilir dış/iç boşluk + otomatik Master-Stack döşeme), GPU workspace geçişleri ve çökme korumalı görev çubuğu gizleme.
 - **39 eksiksiz dahili tema (tamamı ücretsiz, 8 dilde, `.webp` küçük resimli ve Rust OpenGL 3.3 destekli):**
   - **Yeni Etkileşimli ve Sanatsal Rust GL Temaları:** **Lull Sıvı Odak (`lull-focus`)** (porselen damladan bölünen Soft-UI odak çalışma alanı), **Dalgalanan Türk Bayrağı (`turkish-flag`)** (Verlet kumaş fiziği + fare sürükleme/tıklama/rüzgâr etkileşimi + 4 gökyüzü modu), **Kıyı Kedisi (`cat-shore`)** (pencere farkındalıklı bakış), **Persephone · Gümüş Gravür (`persephone`)**, **Kelimelerin İçindeki Göz (`eye-within-words`)**, **Kozmik ASCII Göz (`cosmic-eye`)**
   - **ASCII Shader Serisi (Rust GL):** **Şövalye Kedi (`ascii-cat-knight`)**, **Palyaço Balığı ve Anemon (`ascii-clownfish`)**, **Denizanası Kalbi (`ascii-jellyfish`)**, **Köpekbalığı Takibi (`ascii-shark`)**, **Yağmur Sonrası Nilüfer (`ascii-lotus`)**
@@ -352,6 +355,7 @@ DiyarDesk'in geliştirilmesine ve çevirilerine katkı sunan herkese teşekkürl
 ### Lisans ve Atıflar
 
 - **Yerel Rust + OpenGL 3.3 Core Geçişi ve Doğrulama:** `native/diyardesk-gl/` altındaki 1:1 Rust + OpenGL 3.3 Core duvar kâğıdı motoru portları; **[@erkamyaman](https://github.com/erkamyaman)** tarafından geliştirilen [rust-anything](https://github.com/erkamyaman/rust-anything) projesinin temel referans kaydı (`cases.jsonl`), FNV-1a kaynak parmak izi ve diferansiyel doğrulama yaklaşımından esinlenilerek doğrulanmaktadır.
+- **Masaüstü Kabuğu Tasarım Esinlenmeleri:** DiyarDesk'in Windows masaüstü kabuğu katmanları `host/caelestia/` için **Caelestia Shell / Caelestia Dots** (Hyprland + Quickshell), `host/ml4w/` için **ML4W** (Stephan Raabe — [`mylinuxforwork/dotfiles`](https://github.com/mylinuxforwork/dotfiles)) tasarım ve iş akışlarından esinlenmiştir. Her ikisi de resmi bir bağlılık veya onay olmaksızın DiyarDesk için sıfırdan yazılmış bağımsız GPL-3.0 C#/WPF uygulamalarıdır (ayrıntılar: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 Kaynak kodu ve dahil edilen tema varlıkları [GPL-3.0](LICENSE) lisansı altındadır. Üçüncü taraf bileşenler için [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), marka kullanımı için [TRADEMARKS.md](TRADEMARKS.md) dosyalarına bakın.
 

@@ -22,9 +22,12 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
 {
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr h, int idx, IntPtr val);
 
+    const int GWLP_HWNDPARENT = -8;
     const int GWL_EXSTYLE = -20;
     const int WS_EX_TOOLWINDOW = 0x00000080;
+    const int WS_EX_APPWINDOW = 0x00040000;
     const int WS_EX_NOACTIVATE = 0x08000000;
     const double BarWidth = 56.0;
     const double FrameThick = 10.0;
@@ -40,6 +43,7 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     readonly WinPerformanceMonitor perf = new WinPerformanceMonitor();
     readonly WinAppIndexer appIndexer = new WinAppIndexer();
     readonly WinAppBarHelper appBar = new WinAppBarHelper();
+    readonly Ml4wHyprGapsManager hyprGaps = new Ml4wHyprGapsManager();
     readonly WinTaskbarController taskbarCtrl = new WinTaskbarController();
     readonly WinSuperKeyHook superKeyHook;
     readonly MediaBridge mediaBridge = new MediaBridge();
@@ -50,6 +54,10 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     readonly DispatcherTimer telemTimer;
     readonly DispatcherTimer osdHideTimer;
     readonly DispatcherTimer topDwellTimer;
+    readonly DispatcherTimer wsSafetyTimer;
+    int wsAnimSeq;
+    int activeWsIndex;
+    bool excludedFromCapture;
 
     CaelestiaPalette pal;
     IntPtr hwnd = IntPtr.Zero;
@@ -66,6 +74,15 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     // Root layout & frame elements
     readonly Grid rootGrid = new Grid();
     readonly Grid clickCatcher = new Grid();
+    readonly Grid wsTransitionHost = new Grid { IsHitTestVisible = false, ClipToBounds = true, Background = Brushes.Black, Visibility = Visibility.Collapsed };
+    readonly Grid wsStage = new Grid { CacheMode = new BitmapCache() };
+    readonly TranslateTransform wsStageTranslate = new TranslateTransform(0, 0);
+    readonly Image wsOldImage = new Image { Stretch = Stretch.Fill, RenderTransformOrigin = new Point(0.5, 0.5), CacheMode = new BitmapCache() };
+    readonly TranslateTransform wsOldTranslate = new TranslateTransform(0, 0);
+    readonly ScaleTransform wsOldScale = new ScaleTransform(1, 1);
+    readonly Image wsNewImage = new Image { Stretch = Stretch.Fill, RenderTransformOrigin = new Point(0.5, 0.5), CacheMode = new BitmapCache() };
+    readonly TranslateTransform wsNewTranslate = new TranslateTransform(0, 0);
+    readonly ScaleTransform wsNewScale = new ScaleTransform(1, 1);
     readonly Border barStrip = new Border { Width = BarWidth, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch };
     readonly Border topBorder = new Border { Height = FrameThick, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(BarWidth, 0, 0, 0) };
     readonly Border rightBorder = new Border { Width = FrameThick, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Stretch, Margin = new Thickness(0, FrameThick, 0, FrameThick) };
@@ -131,6 +148,14 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         osd = new CaelestiaOsdDrawer(audio, brightness, OnOsdUserInteract);
         utilities = new CaelestiaUtilitiesDrawer(this, audio, perf);
         barPopout = new CaelestiaBarPopout(audio, fgTracker, CloseAllDrawers, ShowToast);
+
+        wsSafetyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        wsSafetyTimer.Tick += delegate
+        {
+            wsSafetyTimer.Stop();
+            ++wsAnimSeq;
+            ClearWorkspaceTransition();
+        };
 
         BuildVisualTree();
         ApplyPalette(pal);
@@ -199,10 +224,19 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     void OnSourceInitialized(object sender, EventArgs e)
     {
         hwnd = new WindowInteropHelper(this).Handle;
+        try { SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, IntPtr.Zero); } catch { }
         SetNoActivate(true);
+        EnsureTopmost();
         SyncBoundsToPrimaryScreen();
         SyncAppBar();
         EnsurePinnedToCurrentDesktop();
+    }
+
+    void EnsureTopmost()
+    {
+        if (hwnd == IntPtr.Zero || disposed || !IsVisible || hiddenForFullscreen) return;
+        try { Native.SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | Native.SWP_NOACTIVATE); }
+        catch { }
     }
 
     void OnDisplayChanged(object sender, EventArgs e)
@@ -212,6 +246,7 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             if (disposed) return;
             SyncBoundsToPrimaryScreen();
             SyncAppBar();
+            if (Settings.Ml4wHyprGaps) ApplyHyprGaps(true);
         });
     }
 
@@ -219,7 +254,7 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     {
         if (hwnd == IntPtr.Zero) return;
         int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
-        ex |= WS_EX_TOOLWINDOW;
+        ex = (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
         if (noAct) ex |= WS_EX_NOACTIVATE;
         else ex &= ~WS_EX_NOACTIVATE;
         SetWindowLong(hwnd, GWL_EXSTYLE, ex);
@@ -283,6 +318,22 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
 
     void BuildVisualTree()
     {
+        var oldTg = new TransformGroup();
+        oldTg.Children.Add(wsOldScale);
+        oldTg.Children.Add(wsOldTranslate);
+        wsOldImage.RenderTransform = oldTg;
+
+        var newTg = new TransformGroup();
+        newTg.Children.Add(wsNewScale);
+        newTg.Children.Add(wsNewTranslate);
+        wsNewImage.RenderTransform = newTg;
+
+        wsStage.RenderTransform = wsStageTranslate;
+        wsStage.Children.Add(wsNewImage);
+        wsStage.Children.Add(wsOldImage);
+        wsTransitionHost.Children.Add(wsStage);
+        rootGrid.Children.Add(wsTransitionHost);
+
         clickCatcher.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
         clickCatcher.Visibility = Visibility.Collapsed;
         clickCatcher.MouseLeftButtonDown += delegate { CloseAllDrawers(); };
@@ -434,18 +485,8 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         wsPillWrap.Child = wsStack;
         wsPillWrap.MouseWheel += delegate(object s, MouseWheelEventArgs e)
         {
-            WinVirtualDesktopBridge.Step(e.Delta > 0 ? -1 : 1, delegate(int target, Guid targetGuid)
-            {
-                if (disposed) return;
-                Action applyUi = delegate
-                {
-                    if (disposed) return;
-                    EnsurePinnedToDesktop(targetGuid);
-                    RefreshWorkspaceVisual(target, true);
-                };
-                if (Dispatcher.CheckAccess()) applyUi();
-                else Dispatcher.BeginInvoke(applyUi);
-            });
+            int next = Math.Max(0, Math.Min(4, activeWsIndex + (e.Delta > 0 ? -1 : 1)));
+            SwitchWorkspace(next);
         };
         RefreshWorkspaceTooltip();
         Grid.SetRow(wsPillWrap, 1);
@@ -587,16 +628,21 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         if (disposed) return;
         hiddenForFullscreen = false;
         Show();
+        EnsureTopmost();
         SyncBoundsToPrimaryScreen();
         SyncAppBar();
         SyncTaskbarHidden();
         SyncSuperKeyHook();
         EnsurePinnedToCurrentDesktop();
+        if (Settings.Ml4wHyprGaps) ApplyHyprGaps(true);
         OnTelemTick(null, EventArgs.Empty);
     }
 
     public void HideShellInternal()
     {
+        SetCaptureExcluded(false);
+        wsSafetyTimer.Stop();
+        hyprGaps.RestoreAll();
         CloseAllDrawers();
         appBar.Remove();
         taskbarCtrl.Restore();
@@ -753,6 +799,10 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             barPopout.Refresh(perf);
         if (activeDrawer == "dashboard")
             dashboard.UpdateVisualizer(audio.SampleAudioPeak(), mediaSnap.Playing);
+        if (Settings.Ml4wHyprGaps && !hiddenForFullscreen)
+            ApplyHyprGaps(false);
+        else
+            hyprGaps.RestoreAll();
     }
 
     void OnMedTick(object sender, EventArgs e)
@@ -766,6 +816,8 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             superKeyHook.SetPaused(fs);
             if (fs)
             {
+                SetCaptureExcluded(false);
+                hyprGaps.RestoreAll();
                 CloseAllDrawers();
                 appBar.Remove();
                 Hide();
@@ -773,9 +825,11 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             else if (Settings.CaelestiaShell)
             {
                 Show();
+                EnsureTopmost();
                 SyncAppBar();
                 SyncSuperKeyHook();
                 EnsurePinnedToCurrentDesktop();
+                if (Settings.Ml4wHyprGaps) ApplyHyprGaps(true);
             }
         }
         if (IsVisible && Settings.CaelestiaShell && Settings.CaelestiaHideTaskbar && !hiddenForFullscreen)
@@ -974,20 +1028,267 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             wsPillWrap.ToolTip = "Workspaces (" + FormatWsHotkeyLabel(Settings.CaelestiaWsHotkey) + " · Scroll)";
     }
 
+    bool SetCaptureExcluded(bool exclude)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        if (exclude == excludedFromCapture) return true;
+        bool ok = Ml4wScreenCapture.SetExcludedFromCapture(hwnd, exclude);
+        if (ok) excludedFromCapture = exclude;
+        return ok;
+    }
+
+    static DoubleAnimationUsingKeyFrames MakeHyprAnim(double from, double to, int ms)
+    {
+        var anim = new DoubleAnimationUsingKeyFrames();
+        anim.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), new KeySpline(0.16, 1.0, 0.30, 1.0)));
+        return anim;
+    }
+
+    void StopTransitionAnimationsOnly()
+    {
+        wsSafetyTimer.Stop();
+        wsStageTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        wsStageTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        wsOldTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        wsOldTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        wsOldScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        wsOldScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        wsOldImage.BeginAnimation(UIElement.OpacityProperty, null);
+        wsNewTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        wsNewTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        wsNewScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        wsNewScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        wsNewImage.BeginAnimation(UIElement.OpacityProperty, null);
+
+        wsStageTranslate.X = 0;
+        wsStageTranslate.Y = 0;
+        wsOldTranslate.X = 0;
+        wsOldTranslate.Y = 0;
+        wsOldScale.ScaleX = 1.0;
+        wsOldScale.ScaleY = 1.0;
+        wsOldImage.Opacity = 1.0;
+        wsNewTranslate.X = 0;
+        wsNewTranslate.Y = 0;
+        wsNewScale.ScaleX = 1.0;
+        wsNewScale.ScaleY = 1.0;
+        wsNewImage.Opacity = 0.0;
+    }
+
+    void ClearWorkspaceTransition()
+    {
+        SetCaptureExcluded(false);
+        StopTransitionAnimationsOnly();
+        wsTransitionHost.Visibility = Visibility.Collapsed;
+        wsOldImage.Source = null;
+        wsNewImage.Source = null;
+    }
+
     public void SwitchWorkspace(int index)
     {
-        WinVirtualDesktopBridge.SwitchToIndex(index, delegate(int target, Guid targetGuid)
+        if (disposed) return;
+        int clamped = Math.Max(0, Math.Min(4, index));
+        int prevIdx = activeWsIndex;
+        ++wsAnimSeq;
+        ClearWorkspaceTransition();
+
+        if (clamped == prevIdx)
         {
-            if (disposed) return;
-            Action applyUi = delegate
+            RefreshWorkspaceVisual(clamped, false);
+            return;
+        }
+        int dir = (clamped > prevIdx) ? 1 : -1;
+        string style = (Settings.Ml4wWsTransition ?? "slide").Trim().ToLowerInvariant();
+        BitmapSource oldSnap = null;
+        bool exclOk = false;
+        if (style != "off" && !hiddenForFullscreen && IsVisible)
+        {
+            exclOk = SetCaptureExcluded(true);
+            if (exclOk) Ml4wScreenCapture.WaitFrames(1);
+            oldSnap = Ml4wScreenCapture.CapturePrimaryScreen(System.Windows.Forms.Screen.PrimaryScreen);
+            if (oldSnap != null)
             {
-                if (disposed) return;
-                EnsurePinnedToDesktop(targetGuid);
-                RefreshWorkspaceVisual(target, true);
+                wsTransitionHost.Background = Brushes.Black;
+                wsOldImage.Source = oldSnap;
+                wsOldImage.Opacity = 1.0;
+                wsNewImage.Source = null;
+                wsNewImage.Opacity = 0.0;
+                Panel.SetZIndex(wsNewImage, 0);
+                Panel.SetZIndex(wsOldImage, 1);
+                wsTransitionHost.Visibility = Visibility.Visible;
+                wsTransitionHost.UpdateLayout();
+                wsSafetyTimer.Stop();
+                wsSafetyTimer.Start();
+            }
+            else
+            {
+                SetCaptureExcluded(false);
+            }
+        }
+
+        activeWsIndex = clamped;
+        RefreshWorkspaceVisual(clamped, false);
+
+        int launchSeq = wsAnimSeq;
+        if (oldSnap != null && style != "off")
+        {
+            bool canCaptureNew = exclOk;
+            var preTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(24) };
+            preTimer.Tick += delegate
+            {
+                preTimer.Stop();
+                if (disposed || wsAnimSeq != launchSeq)
+                {
+                    SetCaptureExcluded(false);
+                    return;
+                }
+                WinVirtualDesktopBridge.SwitchToIndex(clamped, delegate(int target, Guid targetGuid)
+                {
+                    if (Dispatcher.CheckAccess()) OnWorkspaceSwitched(target, targetGuid, dir, oldSnap, style, launchSeq, canCaptureNew);
+                    else Dispatcher.BeginInvoke((Action)delegate { OnWorkspaceSwitched(target, targetGuid, dir, oldSnap, style, launchSeq, canCaptureNew); });
+                });
             };
-            if (Dispatcher.CheckAccess()) applyUi();
-            else Dispatcher.BeginInvoke(applyUi);
-        });
+            preTimer.Start();
+        }
+        else
+        {
+            WinVirtualDesktopBridge.SwitchToIndex(clamped, delegate(int target, Guid targetGuid)
+            {
+                Action applyUi = delegate
+                {
+                    if (disposed) return;
+                    EnsurePinnedToDesktop(targetGuid);
+                    EnsureTopmost();
+                    RefreshWorkspaceVisual(target, true);
+                };
+                if (Dispatcher.CheckAccess()) applyUi();
+                else Dispatcher.BeginInvoke(applyUi);
+            });
+        }
+    }
+
+    void OnWorkspaceSwitched(int target, Guid targetGuid, int dir, BitmapSource oldSnap, string style, int seq, bool canCaptureNew)
+    {
+        if (disposed || wsAnimSeq != seq)
+        {
+            SetCaptureExcluded(false);
+            return;
+        }
+        EnsurePinnedToDesktop(targetGuid);
+        EnsureTopmost();
+        BitmapSource newSnap = null;
+        try
+        {
+            if (canCaptureNew)
+            {
+                Ml4wScreenCapture.WaitFrames(2);
+                newSnap = Ml4wScreenCapture.CapturePrimaryScreen(System.Windows.Forms.Screen.PrimaryScreen);
+            }
+        }
+        finally
+        {
+            SetCaptureExcluded(false);
+        }
+        if (oldSnap != null && style != "off" && !hiddenForFullscreen && IsVisible)
+            PlayWorkspaceTransition(oldSnap, newSnap, dir, style, seq);
+        else
+            ClearWorkspaceTransition();
+        RefreshWorkspaceVisual(target, false);
+        RefreshTaskDock(true);
+    }
+
+    void PlayWorkspaceTransition(BitmapSource oldSnap, BitmapSource newSnap, int dir, string style, int seq)
+    {
+        StopTransitionAnimationsOnly();
+        wsSafetyTimer.Start();
+
+        wsOldImage.Source = oldSnap;
+        wsNewImage.Source = newSnap;
+        wsTransitionHost.Background = (newSnap != null && (style == "slide" || style == "slidevert"))
+            ? (Brush)Brushes.Black
+            : Brushes.Transparent;
+        wsTransitionHost.Visibility = Visibility.Visible;
+
+        double w = Math.Max(400.0, ActualWidth > 100 ? ActualWidth : 1536.0);
+        double h = Math.Max(300.0, ActualHeight > 100 ? ActualHeight : 864.0);
+
+        Action cleanup = delegate
+        {
+            if (disposed || wsAnimSeq != seq) return;
+            ClearWorkspaceTransition();
+            if (Settings.Ml4wHyprGaps) ApplyHyprGaps(false);
+        };
+
+        if (style == "slide" && newSnap != null)
+        {
+            double step = w + 14.0;
+            Panel.SetZIndex(wsNewImage, 0);
+            Panel.SetZIndex(wsOldImage, 1);
+            wsOldImage.Opacity = 1.0;
+            wsNewImage.Opacity = 1.0;
+            wsOldTranslate.X = 0;
+            wsNewTranslate.X = dir * step;
+            var anim = MakeHyprAnim(0.0, -dir * step, 320);
+            anim.Completed += delegate { cleanup(); };
+            wsStageTranslate.BeginAnimation(TranslateTransform.XProperty, anim);
+        }
+        else if (style == "slidevert" && newSnap != null)
+        {
+            double step = h + 14.0;
+            Panel.SetZIndex(wsNewImage, 0);
+            Panel.SetZIndex(wsOldImage, 1);
+            wsOldImage.Opacity = 1.0;
+            wsNewImage.Opacity = 1.0;
+            wsOldTranslate.Y = 0;
+            wsNewTranslate.Y = dir * step;
+            var anim = MakeHyprAnim(0.0, -dir * step, 320);
+            anim.Completed += delegate { cleanup(); };
+            wsStageTranslate.BeginAnimation(TranslateTransform.YProperty, anim);
+        }
+        else if (style == "zoom")
+        {
+            Panel.SetZIndex(wsNewImage, 0);
+            Panel.SetZIndex(wsOldImage, 1);
+            wsOldImage.Opacity = 1.0;
+            if (newSnap != null)
+            {
+                wsNewImage.Opacity = 0.0;
+                wsNewScale.BeginAnimation(ScaleTransform.ScaleXProperty, MakeHyprAnim(1.08, 1.0, 290));
+                wsNewScale.BeginAnimation(ScaleTransform.ScaleYProperty, MakeHyprAnim(1.08, 1.0, 290));
+                wsNewTranslate.BeginAnimation(TranslateTransform.XProperty, MakeHyprAnim(dir * 96.0, 0.0, 290));
+                wsNewImage.BeginAnimation(UIElement.OpacityProperty, MakeHyprAnim(0.0, 1.0, 250));
+            }
+            var oldSc = MakeHyprAnim(1.0, 0.90, 290);
+            oldSc.Completed += delegate { cleanup(); };
+            wsOldScale.BeginAnimation(ScaleTransform.ScaleXProperty, oldSc);
+            wsOldScale.BeginAnimation(ScaleTransform.ScaleYProperty, MakeHyprAnim(1.0, 0.90, 290));
+            wsOldTranslate.BeginAnimation(TranslateTransform.XProperty, MakeHyprAnim(0.0, -dir * 96.0, 290));
+            wsOldImage.BeginAnimation(UIElement.OpacityProperty, MakeHyprAnim(1.0, 0.0, 260));
+        }
+        else if (style == "slide")
+        {
+            wsOldImage.Opacity = 1.0;
+            var tx = MakeHyprAnim(0.0, -dir * w, 280);
+            tx.Completed += delegate { cleanup(); };
+            wsOldTranslate.BeginAnimation(TranslateTransform.XProperty, tx);
+        }
+        else if (style == "slidevert")
+        {
+            wsOldImage.Opacity = 1.0;
+            var ty = MakeHyprAnim(0.0, -dir * h, 280);
+            ty.Completed += delegate { cleanup(); };
+            wsOldTranslate.BeginAnimation(TranslateTransform.YProperty, ty);
+        }
+        else
+        {
+            Panel.SetZIndex(wsNewImage, 0);
+            Panel.SetZIndex(wsOldImage, 1);
+            wsNewImage.Opacity = newSnap != null ? 1.0 : 0.0;
+            wsOldImage.Opacity = 1.0;
+            var op = MakeHyprAnim(1.0, 0.0, 230);
+            op.Completed += delegate { cleanup(); };
+            wsOldImage.BeginAnimation(UIElement.OpacityProperty, op);
+        }
     }
 
     void RefreshWorkspaceVisual(int hintActive, bool showToast)
@@ -997,10 +1298,11 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
         Guid wsGuid;
         WinVirtualDesktopBridge.GetState(out wsCount, out wsActive, out wsGuid);
         int displayActive = (showToast && hintActive >= 0 && hintActive < 5) ? hintActive : wsActive;
-        int displayCount = Math.Max(wsCount, displayActive + 1);
+        activeWsIndex = Math.Max(0, Math.Min(4, displayActive));
+        int displayCount = Math.Max(wsCount, activeWsIndex + 1);
         for (int i = 0; i < 5; i++)
         {
-            bool act = i == displayActive;
+            bool act = i == activeWsIndex;
             bool exists = i < displayCount;
             wsDots[i].Width = act ? 14 : 10;
             wsDots[i].Height = act ? 24 : 10;
@@ -1010,7 +1312,7 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
                 : (exists ? CaelestiaPalette.Brush(pal.OnSurfaceVariant, 0.55) : CaelestiaPalette.Brush(pal.OutlineVariant, 0.45));
         }
         if (showToast)
-            ShowToast("Workspace " + (displayActive + 1), FormatWsHotkeyLabel(Settings.CaelestiaWsHotkey), "layout");
+            ShowToast("Workspace " + (activeWsIndex + 1), FormatWsHotkeyLabel(Settings.CaelestiaWsHotkey), "layout");
     }
 
     void OnTelemTick(object sender, EventArgs e)
@@ -1157,6 +1459,7 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     {
         bool next = !Settings.CaelestiaHideTaskbar;
         host.SetCaelestiaHideTaskbar(next);
+        if (Settings.Ml4wHyprGaps) ApplyHyprGaps(true);
         if (next)
         {
             if (!lastTaskbarDenied) ShowToast("Windows Taskbar", "Taskbar hidden", "window");
@@ -1166,6 +1469,76 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
             ShowToast("Windows Taskbar", "Taskbar restored", "window");
         }
     }
+    void ApplyHyprGaps(bool force)
+    {
+        if (disposed) return;
+        if (!Settings.Ml4wHyprGaps || !Settings.CaelestiaShell || !IsVisible || hiddenForFullscreen)
+        {
+            if (!Settings.Ml4wHyprGaps) hyprGaps.RestoreAll();
+            return;
+        }
+        var scr = System.Windows.Forms.Screen.PrimaryScreen;
+        double scaleX = 1.0, scaleY = 1.0;
+        var src = PresentationSource.FromVisual(this);
+        if (src != null && src.CompositionTarget != null)
+        {
+            Matrix m = src.CompositionTarget.TransformToDevice;
+            scaleX = m.M11;
+            scaleY = m.M22;
+        }
+        hyprGaps.TickWithInsets(
+            scr, selfPid, scaleX, scaleY,
+            Settings.Ml4wHyprGaps, Settings.Ml4wHyprAutoTile,
+            Settings.Ml4wHyprOuterGap, Settings.Ml4wHyprInnerGap,
+            BarWidth, FrameThick, FrameThick, FrameThick,
+            Settings.CaelestiaHideTaskbar, force);
+    }
+    public void SyncHyprGaps(bool force)
+    {
+        if (!Settings.Ml4wHyprGaps) { hyprGaps.RestoreAll(); return; }
+        ApplyHyprGaps(force);
+    }
+    public bool GetHyprGaps() { return Settings.Ml4wHyprGaps; }
+    public void ToggleHyprGaps()
+    {
+        bool next = !Settings.Ml4wHyprGaps;
+        host.SetMl4wHyprGaps(next);
+        SyncHyprGaps(true);
+        if (next) ShowToast("Hyprland Gaps Mode", "Outer " + Settings.Ml4wHyprOuterGap + "px · Inner " + Settings.Ml4wHyprInnerGap + "px", "layout");
+        else ShowToast("Hyprland Gaps Mode", "Disabled — windows restored", "layout");
+    }
+    public bool GetHyprAutoTile() { return Settings.Ml4wHyprAutoTile; }
+    public void ToggleHyprAutoTile()
+    {
+        bool next = !Settings.Ml4wHyprAutoTile;
+        host.SetMl4wHyprAutoTile(next);
+        SyncHyprGaps(true);
+        ShowToast("Hyprland Auto-Tile", next ? "Enabled" : "Disabled", "layout");
+    }
+    public int GetHyprOuterGap() { return Settings.Ml4wHyprOuterGap; }
+    public void StepHyprOuterGap(int delta)
+    {
+        host.SetMl4wHyprOuterGap(Settings.Ml4wHyprOuterGap + delta);
+        if (Settings.Ml4wHyprGaps) ApplyHyprGaps(true);
+    }
+    public int GetHyprInnerGap() { return Settings.Ml4wHyprInnerGap; }
+    public void StepHyprInnerGap(int delta)
+    {
+        host.SetMl4wHyprInnerGap(Settings.Ml4wHyprInnerGap + delta);
+        if (Settings.Ml4wHyprGaps) ApplyHyprGaps(true);
+    }
+    public string GetWsTransition() { return Settings.Ml4wWsTransition ?? "slide"; }
+    public void CycleWsTransition()
+    {
+        string cur = (Settings.Ml4wWsTransition ?? "slide").Trim().ToLowerInvariant();
+        int idx = Array.IndexOf(Settings.ValidMl4wWsTransitions, cur);
+        int nextIdx = (idx + 1) % Settings.ValidMl4wWsTransitions.Length;
+        string next = Settings.ValidMl4wWsTransitions[nextIdx];
+        host.SetMl4wWsTransition(next);
+        string lbl = next == "slidevert" ? "Vertical" : (next == "zoom" ? "Zoom" : (next == "fade" ? "Fade" : (next == "off" ? "Off" : "Slide")));
+        ShowToast("Workspace Effect", lbl, "sparkles");
+    }
+
     public void ReloadWallpaper() { host.ReloadFromShell(); }
     public void HideShell() { host.SetCaelestiaShell(false); }
     public void MediaCommand(string act, double seekSec) { mediaBridge.HandleCommand(act, seekSec); }
@@ -1183,12 +1556,16 @@ sealed class CaelestiaShellWindow : Window, ICaelestiaHostActions, IDisposable
     {
         if (disposed) return;
         disposed = true;
+        SetCaptureExcluded(false);
+        hyprGaps.RestoreAll();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         fastTimer.Stop();
         medTimer.Stop();
         telemTimer.Stop();
         osdHideTimer.Stop();
         topDwellTimer.Stop();
+        wsSafetyTimer.Stop();
+        if (dashboard != null) dashboard.StopAnimations();
         appBar.Dispose();
         taskbarCtrl.Dispose();
         superKeyHook.Dispose();

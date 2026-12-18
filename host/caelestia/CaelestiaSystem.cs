@@ -18,10 +18,72 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+sealed class WinAudioDeviceInfo
+{
+    public string Id = "";
+    public string Name = "";
+    public bool IsDefault;
+}
+
 sealed class WinAudioController : IDisposable
 {
     static readonly Guid ClsidEnumerator = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
     static readonly Guid IidEndpointVol = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
+    static readonly Guid ClsidPolicyConfig = new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9");
+    static readonly Guid PkeyFriendlyNameFmt = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");
+    const uint PkeyFriendlyNamePid = 14;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropertyKey
+    {
+        public Guid fmtid;
+        public uint pid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropVariant
+    {
+        public ushort vt;
+        public ushort r1;
+        public ushort r2;
+        public ushort r3;
+        public IntPtr p1;
+        public IntPtr p2;
+    }
+
+    [DllImport("ole32.dll")]
+    static extern int PropVariantClear(ref PropVariant pv);
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int Item(uint index, out IDeviceItem device);
+    }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint prop, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant pv);
+    }
+
+    [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPolicyConfig
+    {
+        [PreserveSig] int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr fmt);
+        [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, int def, IntPtr fmt);
+        [PreserveSig] int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id);
+        [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr fmt, IntPtr mixFmt);
+        [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, int def, IntPtr p1, IntPtr p2);
+        [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr p1);
+        [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr mode);
+        [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr mode);
+        [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fx, IntPtr key, IntPtr pv);
+        [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fx, IntPtr key, IntPtr pv);
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string wszDeviceId, int eRole);
+    }
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDeviceEnum
@@ -413,6 +475,118 @@ sealed class WinAudioController : IDisposable
     public float SampleAudioPeak()
     {
         return disposed ? 0f : peakMeter.SamplePeak();
+    }
+
+    public List<WinAudioDeviceInfo> ListOutputDevices()
+    {
+        var list = new List<WinAudioDeviceInfo>();
+        if (disposed || !EnsureEnumerator())
+        {
+            list.Add(new WinAudioDeviceInfo { Id = "", Name = "Default Output", IsDefault = true });
+            return list;
+        }
+        object colObj = null;
+        IMMDeviceCollection col = null;
+        IDeviceItem defDev = null;
+        string defId = null;
+        try
+        {
+            if (TryGetDefaultDevice(0, out defDev, out defId))
+            {
+                if (defDev != null) { try { Marshal.ReleaseComObject(defDev); } catch { } defDev = null; }
+            }
+            if (devEnum.EnumEndpoints(0, DEVICE_STATE_ACTIVE, out colObj) == 0 && colObj != null)
+            {
+                col = colObj as IMMDeviceCollection;
+                if (col != null)
+                {
+                    uint count = 0;
+                    if (col.GetCount(out count) == 0)
+                    {
+                        uint limit = Math.Min(count, 24u);
+                        for (uint i = 0; i < limit; i++)
+                        {
+                            IDeviceItem dev = null;
+                            IntPtr storePtr = IntPtr.Zero;
+                            object storeObj = null;
+                            try
+                            {
+                                if (col.Item(i, out dev) != 0 || dev == null) continue;
+                                string devId = null;
+                                if (dev.GetDevId(out devId) != 0 || string.IsNullOrEmpty(devId)) continue;
+                                string friendly = "Audio Output";
+                                if (dev.OpenPropStore(0, out storePtr) == 0 && storePtr != IntPtr.Zero)
+                                {
+                                    storeObj = Marshal.GetObjectForIUnknown(storePtr);
+                                    var store = storeObj as IPropertyStore;
+                                    if (store != null)
+                                    {
+                                        var key = new PropertyKey { fmtid = PkeyFriendlyNameFmt, pid = PkeyFriendlyNamePid };
+                                        PropVariant pv;
+                                        if (store.GetValue(ref key, out pv) == 0)
+                                        {
+                                            try
+                                            {
+                                                if (pv.vt == 31 && pv.p1 != IntPtr.Zero)
+                                                {
+                                                    string s = Marshal.PtrToStringUni(pv.p1);
+                                                    if (!string.IsNullOrEmpty(s)) friendly = s.Trim();
+                                                }
+                                            }
+                                            finally { try { PropVariantClear(ref pv); } catch { } }
+                                        }
+                                    }
+                                }
+                                bool isDef = !string.IsNullOrEmpty(defId) && string.Equals(devId, defId, StringComparison.OrdinalIgnoreCase);
+                                list.Add(new WinAudioDeviceInfo { Id = devId, Name = friendly, IsDefault = isDef });
+                            }
+                            catch { }
+                            finally
+                            {
+                                if (storeObj != null) { try { Marshal.ReleaseComObject(storeObj); } catch { } }
+                                if (storePtr != IntPtr.Zero) { try { Marshal.Release(storePtr); } catch { } }
+                                if (dev != null) { try { Marshal.ReleaseComObject(dev); } catch { } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
+        finally
+        {
+            if (colObj != null) { try { Marshal.ReleaseComObject(colObj); } catch { } }
+            if (defDev != null) { try { Marshal.ReleaseComObject(defDev); } catch { } }
+        }
+        if (list.Count == 0)
+            list.Add(new WinAudioDeviceInfo { Id = "", Name = "Default Output", IsDefault = true });
+        return list;
+    }
+
+    public bool SetDefaultOutputDevice(string deviceId)
+    {
+        if (disposed || string.IsNullOrEmpty(deviceId)) return false;
+        object pcObj = null;
+        try
+        {
+            Type t = Type.GetTypeFromCLSID(ClsidPolicyConfig, false);
+            if (t == null) return false;
+            pcObj = Activator.CreateInstance(t);
+            var pc = pcObj as IPolicyConfig;
+            if (pc == null) return false;
+            int hr0 = pc.SetDefaultEndpoint(deviceId, 0);
+            pc.SetDefaultEndpoint(deviceId, 1);
+            pc.SetDefaultEndpoint(deviceId, 2);
+            ReleaseEndpoint(false);
+            nextSpkRetry = DateTime.MinValue;
+            EnsureEndpoint(false, true);
+            return hr0 == 0;
+        }
+        catch { return false; }
+        finally
+        {
+            if (pcObj != null) { try { Marshal.ReleaseComObject(pcObj); } catch { } }
+        }
     }
 
     public void Dispose()
@@ -947,9 +1121,29 @@ sealed class WinForegroundTracker
     [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")]
     static extern IntPtr GetClassLongPtr(IntPtr hWnd, int nIndex);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetLastActivePopup(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowEnabled(IntPtr hWnd);
+
+    [DllImport("shell32.dll")]
+    static extern int SHQueryUserNotificationState(out int state);
+
+    const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
     const uint GA_ROOT = 2;
     const uint GW_OWNER = 4;
+    const int WS_EX_TOPMOST = 0x00000008;
     const int WS_EX_APPWINDOW = 0x00040000;
+    const uint SWP_NOSIZE = 0x0001;
+    const uint SWP_NOMOVE = 0x0002;
+    const uint SWP_SHOWWINDOW = 0x0040;
+    static readonly IntPtr HWND_TOP = IntPtr.Zero;
+    static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+    static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
     const int SW_MINIMIZE = 6;
     const int SW_MAXIMIZE = 3;
     const int SW_RESTORE = 9;
@@ -1172,6 +1366,57 @@ sealed class WinForegroundTracker
         return IntPtr.Zero;
     }
 
+    public static void RaiseWindowToFront(IntPtr hwnd)
+    {
+        IntPtr root = ResolveRootWindow(hwnd);
+        if (root == IntPtr.Zero || !Native.IsWindow(root)) return;
+
+        IntPtr target = root;
+        IntPtr popup = GetLastActivePopup(root);
+        if (popup != IntPtr.Zero && popup != root && Native.IsWindowVisible(popup) && IsWindowEnabled(popup))
+            target = popup;
+
+        uint targetPid = 0;
+        uint targetTid = Native.GetWindowThreadProcessId(target, out targetPid);
+        Native.AllowSetForegroundWindow(-1);
+        if (targetPid != 0) Native.AllowSetForegroundWindow((int)targetPid);
+
+        uint selfTid = Native.GetCurrentThreadId();
+        IntPtr curFg = Native.GetForegroundWindow();
+        uint fgTid = 0;
+        bool attachedFg = false;
+        bool attachedTarget = false;
+        try
+        {
+            if (curFg != IntPtr.Zero)
+            {
+                uint dummy;
+                fgTid = Native.GetWindowThreadProcessId(curFg, out dummy);
+                if (fgTid != 0 && fgTid != selfTid)
+                    attachedFg = AttachThreadInput(selfTid, fgTid, true);
+            }
+            if (targetTid != 0 && targetTid != selfTid && targetTid != fgTid)
+                attachedTarget = AttachThreadInput(selfTid, targetTid, true);
+
+            SwitchToThisWindow(target, true);
+            Native.SetWindowPos(target, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            BringWindowToTop(target);
+            Native.SetForegroundWindow(target);
+
+            if ((Native.GetWindowLong(target, Native.GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
+            {
+                Native.SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                Native.SetWindowPos(target, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                Native.SetForegroundWindow(target);
+            }
+        }
+        finally
+        {
+            if (attachedTarget) AttachThreadInput(selfTid, targetTid, false);
+            if (attachedFg) AttachThreadInput(selfTid, fgTid, false);
+        }
+    }
+
     public static bool ActivateOrToggleWindow(IntPtr hwnd, out bool accessDenied)
     {
         accessDenied = false;
@@ -1184,42 +1429,25 @@ sealed class WinForegroundTracker
 
         if (Native.IsIconic(root))
         {
-            if (!PostMessage(root, WM_SYSCOMMAND, new IntPtr(SC_RESTORE), IntPtr.Zero))
+            SwitchToThisWindow(root, true);
+            if (Native.IsIconic(root))
             {
-                if (Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED) { accessDenied = true; return false; }
-                ShowWindowAsync(root, SW_RESTORE);
+                if (!PostMessage(root, WM_SYSCOMMAND, new IntPtr(SC_RESTORE), IntPtr.Zero))
+                {
+                    if (Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED) { accessDenied = true; return false; }
+                    ShowWindowAsync(root, SW_RESTORE);
+                }
             }
         }
 
-        uint targetPid = 0;
-        Native.GetWindowThreadProcessId(root, out targetPid);
-        if (targetPid != 0) Native.AllowSetForegroundWindow((int)targetPid);
-
-        uint selfTid = Native.GetCurrentThreadId();
-        uint fgTid = 0;
-        bool attached = false;
-        try
-        {
-            if (curFg != IntPtr.Zero)
-            {
-                uint dummy;
-                fgTid = Native.GetWindowThreadProcessId(curFg, out dummy);
-                if (fgTid != 0 && fgTid != selfTid)
-                    attached = AttachThreadInput(selfTid, fgTid, true);
-            }
-            Native.SetForegroundWindow(root);
-            BringWindowToTop(root);
-        }
-        finally
-        {
-            if (attached) AttachThreadInput(selfTid, fgTid, false);
-        }
+        RaiseWindowToFront(root);
         return true;
     }
 
-    public static bool IsForegroundFullscreen(Screen scr, uint selfPid)
+    static bool TryGetForegroundVisibleRect(uint selfPid, out IntPtr hwndOut, out Rectangle rectOut)
     {
-        if (scr == null) return false;
+        hwndOut = IntPtr.Zero;
+        rectOut = Rectangle.Empty;
         IntPtr h = Native.GetForegroundWindow();
         if (h == IntPtr.Zero || !Native.IsWindowVisible(h) || Native.IsIconic(h)) return false;
         uint pid = 0;
@@ -1240,10 +1468,50 @@ sealed class WinForegroundTracker
             return false;
 
         Native.RECT wr;
-        if (!Native.GetWindowRect(h, out wr)) return false;
+        if (Native.DwmGetWindowAttribute(h, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out wr, Marshal.SizeOf(typeof(Native.RECT))) != 0)
+        {
+            if (!Native.GetWindowRect(h, out wr)) return false;
+        }
+        if (wr.Right <= wr.Left || wr.Bottom <= wr.Top) return false;
+        hwndOut = h;
+        rectOut = Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom);
+        return true;
+    }
+
+    public static bool IsForegroundFullscreen(Screen scr, uint selfPid)
+    {
+        if (scr == null) return false;
+        IntPtr h;
+        Rectangle wr;
+        if (!TryGetForegroundVisibleRect(selfPid, out h, out wr)) return false;
+
         Rectangle b = scr.Bounds;
-        return wr.Left <= b.Left + 2 && wr.Top <= b.Top + 2
+        bool covers = wr.Left <= b.Left + 2 && wr.Top <= b.Top + 2
             && wr.Right >= b.Right - 2 && wr.Bottom >= b.Bottom - 2;
+        if (!covers) return false;
+
+        int quns;
+        try
+        {
+            if (SHQueryUserNotificationState(out quns) == 0 && quns == QUNS_RUNNING_D3D_FULL_SCREEN)
+                return true;
+        }
+        catch { }
+
+        int style = Native.GetWindowLong(h, Native.GWL_STYLE);
+        bool hasNormalFrame = (style & Native.WS_CAPTION) == Native.WS_CAPTION
+            || (style & Native.WS_THICKFRAME) != 0;
+        if (Native.IsZoomed(h) && hasNormalFrame) return false;
+        return true;
+    }
+
+    public static bool DoesForegroundOverlapRect(Screen scr, uint selfPid, Rectangle rectPx)
+    {
+        if (scr == null || rectPx.Width <= 0 || rectPx.Height <= 0) return false;
+        IntPtr h;
+        Rectangle wr;
+        if (!TryGetForegroundVisibleRect(selfPid, out h, out wr)) return false;
+        return wr.IntersectsWith(rectPx);
     }
 
     public static void Minimize(IntPtr hwnd)
@@ -1306,6 +1574,245 @@ sealed class WinForegroundTracker
         if (PostMessage(root, WM_SYSCOMMAND, new IntPtr(SC_CLOSE), IntPtr.Zero)) return true;
         if (Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED) { accessDenied = true; return false; }
         return PostMessage(root, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    public static bool FocusWindowHover(IntPtr hwnd)
+    {
+        IntPtr root = ResolveRootWindow(hwnd);
+        if (root == IntPtr.Zero || !Native.IsWindow(root) || !Native.IsWindowVisible(root) || Native.IsIconic(root) || !IsWindowEnabled(root))
+            return false;
+
+        IntPtr target = root;
+        IntPtr popup = GetLastActivePopup(root);
+        if (popup != IntPtr.Zero && popup != root && Native.IsWindowVisible(popup) && IsWindowEnabled(popup))
+            target = popup;
+
+        if (ResolveRootWindow(Native.GetForegroundWindow()) == ResolveRootWindow(target))
+            return false;
+
+        uint targetPid = 0;
+        uint targetTid = Native.GetWindowThreadProcessId(target, out targetPid);
+        Native.AllowSetForegroundWindow(-1);
+        if (targetPid != 0) Native.AllowSetForegroundWindow((int)targetPid);
+
+        uint selfTid = Native.GetCurrentThreadId();
+        IntPtr curFg = Native.GetForegroundWindow();
+        uint fgTid = 0;
+        bool attachedFg = false;
+        bool attachedTarget = false;
+        try
+        {
+            if (curFg != IntPtr.Zero)
+            {
+                uint dummy;
+                fgTid = Native.GetWindowThreadProcessId(curFg, out dummy);
+                if (fgTid != 0 && fgTid != selfTid)
+                    attachedFg = AttachThreadInput(selfTid, fgTid, true);
+            }
+            if (targetTid != 0 && targetTid != selfTid && targetTid != fgTid)
+                attachedTarget = AttachThreadInput(selfTid, targetTid, true);
+
+            Native.SetForegroundWindow(target);
+            return ResolveRootWindow(Native.GetForegroundWindow()) == ResolveRootWindow(target);
+        }
+        catch { return false; }
+        finally
+        {
+            if (attachedTarget) AttachThreadInput(selfTid, targetTid, false);
+            if (attachedFg) AttachThreadInput(selfTid, fgTid, false);
+        }
+    }
+}
+
+sealed class WinFocusFollowsMouse
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct GUITHREADINFO
+    {
+        public uint cbSize;
+        public uint flags;
+        public IntPtr hwndActive;
+        public IntPtr hwndFocus;
+        public IntPtr hwndCapture;
+        public IntPtr hwndMenuOwner;
+        public IntPtr hwndMoveSize;
+        public IntPtr hwndCaret;
+        public Native.RECT rcCaret;
+    }
+
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Native.POINT lpPoint);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO lpgui);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hWnd);
+
+    const uint GA_ROOT = 2;
+    const uint GUI_INMOVESIZE = 0x02;
+    const uint GUI_INMENUMODE = 0x04;
+    const uint GUI_SYSTEMMENUMODE = 0x08;
+    const uint GUI_POPUPMENUMODE = 0x10;
+    const int WS_EX_TRANSPARENT = 0x00000020;
+    const int WS_EX_APPWINDOW = 0x00040000;
+    const int WS_EX_NOACTIVATE = 0x08000000;
+
+    static readonly HashSet<string> IgnoredClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+        "NotifyIconOverflowWindow", "TaskListThumbnailWnd", "MultitaskingViewFrame",
+        "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "SearchHost",
+        "#32768", "tooltips_class32", "ComboLBox", "SysShadow", "IME", "MSCTFIME UI",
+        "EdgeUiInputTopWndClass", "ApplicationManager_DesktopShellWindow"
+    };
+
+    Native.POINT lastMovedPt;
+    bool hasInitPt;
+    bool armedForMove;
+    IntPtr pendingHwnd = IntPtr.Zero;
+    DateTime pendingSinceUtc = DateTime.MinValue;
+
+    public bool Tick(uint selfPid, bool enabled, bool pausedByOverlay)
+    {
+        if (!enabled || pausedByOverlay)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        Native.POINT curPt;
+        if (!GetCursorPos(out curPt)) return false;
+
+        if (!hasInitPt)
+        {
+            lastMovedPt = curPt;
+            hasInitPt = true;
+            armedForMove = false;
+            return false;
+        }
+
+        if (curPt.X != lastMovedPt.X || curPt.Y != lastMovedPt.Y)
+        {
+            lastMovedPt = curPt;
+            armedForMove = true;
+        }
+
+        if (!armedForMove)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        // Skip while mouse buttons, Alt, or Win keys are held
+        if ((GetAsyncKeyState(0x01) & 0x8000) != 0
+            || (GetAsyncKeyState(0x02) & 0x8000) != 0
+            || (GetAsyncKeyState(0x04) & 0x8000) != 0
+            || (GetAsyncKeyState(0x12) & 0x8000) != 0
+            || (GetAsyncKeyState(0x5B) & 0x8000) != 0
+            || (GetAsyncKeyState(0x5C) & 0x8000) != 0)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        // Skip while dragging/resizing or inside popup/system menus
+        try
+        {
+            var gti = new GUITHREADINFO { cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO)) };
+            if (GetGUIThreadInfo(0, ref gti)
+                && (gti.flags & (GUI_INMOVESIZE | GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE)) != 0)
+            {
+                pendingHwnd = IntPtr.Zero;
+                return false;
+            }
+        }
+        catch { }
+
+        IntPtr hit = Native.WindowFromPoint(curPt);
+        if (hit == IntPtr.Zero)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        IntPtr root = GetAncestor(hit, GA_ROOT);
+        if (root == IntPtr.Zero) root = hit;
+
+        if (!Native.IsWindow(root) || !Native.IsWindowVisible(root) || Native.IsIconic(root) || !IsWindowEnabled(root))
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        uint pid = 0;
+        Native.GetWindowThreadProcessId(root, out pid);
+        if (pid == 0 || pid == selfPid)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        IntPtr fg = Native.GetForegroundWindow();
+        IntPtr fgRoot = fg != IntPtr.Zero ? GetAncestor(fg, GA_ROOT) : IntPtr.Zero;
+        if (fgRoot == IntPtr.Zero) fgRoot = fg;
+        if (root == fgRoot)
+        {
+            pendingHwnd = IntPtr.Zero;
+            armedForMove = false;
+            return false;
+        }
+
+        int ex = Native.GetWindowLong(root, Native.GWL_EXSTYLE);
+        if ((ex & WS_EX_NOACTIVATE) != 0 || (ex & WS_EX_TRANSPARENT) != 0)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+        bool appWin = (ex & WS_EX_APPWINDOW) != 0;
+        bool toolWin = (ex & Native.WS_EX_TOOLWINDOW) != 0;
+        if (toolWin && !appWin)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        int cloaked = 0;
+        if (Native.DwmGetWindowAttribute(root, Native.DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0)
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        try
+        {
+            if (!VirtualDesktopHelper.IsWindowOnCurrentDesktop(root))
+            {
+                pendingHwnd = IntPtr.Zero;
+                return false;
+            }
+        }
+        catch { }
+
+        var clsSb = new StringBuilder(64);
+        Native.GetClassName(root, clsSb, clsSb.Capacity);
+        if (IgnoredClasses.Contains(clsSb.ToString()))
+        {
+            pendingHwnd = IntPtr.Zero;
+            return false;
+        }
+
+        DateTime now = DateTime.UtcNow;
+        if (pendingHwnd != root)
+        {
+            pendingHwnd = root;
+            pendingSinceUtc = now;
+            return false;
+        }
+
+        if ((now - pendingSinceUtc).TotalMilliseconds < 80.0)
+            return false;
+
+        pendingHwnd = IntPtr.Zero;
+        armedForMove = false;
+        return WinForegroundTracker.FocusWindowHover(root);
     }
 }
 
@@ -1373,6 +1880,21 @@ sealed class WinPerformanceMonitor
     DateTime lastDriveUtc = DateTime.MinValue;
     DateTime lastSsidUtc = DateTime.MinValue;
     int ssidPolling;
+
+    static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+    static string DecodeNetshSegment(byte[] raw, int start, int length)
+    {
+        if (raw == null || length <= 0) return "";
+        try
+        {
+            return StrictUtf8.GetString(raw, start, length).Trim();
+        }
+        catch (DecoderFallbackException)
+        {
+            return Encoding.Default.GetString(raw, start, length).Trim();
+        }
+    }
 
     public WinPerformanceMonitor()
     {
@@ -1609,20 +2131,31 @@ sealed class WinPerformanceMonitor
                     psi.CreateNoWindow = true;
                     using (Process p = Process.Start(psi))
                     {
-                        string outStr = p.StandardOutput.ReadToEnd();
+                        byte[] raw;
+                        using (var ms = new MemoryStream())
+                        {
+                            p.StandardOutput.BaseStream.CopyTo(ms);
+                            raw = ms.ToArray();
+                        }
                         p.WaitForExit(1500);
                         string foundSsid = "";
                         string foundProfile = "";
                         int foundSig = 0;
                         string foundBand = "";
-                        string[] lines = outStr.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                        for (int i = 0; i < lines.Length; i++)
+                        int pos = 0;
+                        if (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+                            pos = 3;
+                        while (pos < raw.Length)
                         {
-                            string ln = lines[i].Trim();
-                            int colon = ln.IndexOf(':');
-                            if (colon <= 0) continue;
-                            string k = ln.Substring(0, colon).Trim();
-                            string val = ln.Substring(colon + 1).Trim();
+                            while (pos < raw.Length && (raw[pos] == 0x0D || raw[pos] == 0x0A)) pos++;
+                            if (pos >= raw.Length) break;
+                            int lineStart = pos;
+                            while (pos < raw.Length && raw[pos] != 0x0D && raw[pos] != 0x0A) pos++;
+                            int lineEnd = pos;
+                            int colon = Array.IndexOf(raw, (byte)':', lineStart, lineEnd - lineStart);
+                            if (colon <= lineStart) continue;
+                            string k = DecodeNetshSegment(raw, lineStart, colon - lineStart);
+                            string val = DecodeNetshSegment(raw, colon + 1, lineEnd - (colon + 1));
                             if (string.Equals(k, "SSID", StringComparison.OrdinalIgnoreCase))
                             {
                                 if (!string.IsNullOrEmpty(val)) foundSsid = val;
@@ -2034,6 +2567,9 @@ sealed class WinAppBarHelper : NativeWindow, IDisposable
     const uint ABM_QUERYPOS = 2;
     const uint ABM_SETPOS = 3;
     const uint ABE_LEFT = 0;
+    const uint ABE_TOP = 1;
+    const uint ABE_RIGHT = 2;
+    const uint ABE_BOTTOM = 3;
 
     bool registered;
     bool disposed;
@@ -2054,7 +2590,27 @@ sealed class WinAppBarHelper : NativeWindow, IDisposable
 
     public void SetReservedLeftWidth(Screen scr, int widthPx)
     {
-        if (disposed || scr == null || widthPx <= 0) { Remove(); return; }
+        SetReservedEdge(scr, ABE_LEFT, widthPx);
+    }
+
+    public void SetReservedTopHeight(Screen scr, int heightPx)
+    {
+        SetReservedEdge(scr, ABE_TOP, heightPx);
+    }
+
+    public void SetReservedRightWidth(Screen scr, int widthPx)
+    {
+        SetReservedEdge(scr, ABE_RIGHT, widthPx);
+    }
+
+    public void SetReservedBottomHeight(Screen scr, int heightPx)
+    {
+        SetReservedEdge(scr, ABE_BOTTOM, heightPx);
+    }
+
+    void SetReservedEdge(Screen scr, uint edge, int sizePx)
+    {
+        if (disposed || scr == null || sizePx <= 0) { Remove(); return; }
         try
         {
             var abd = new ABData();
@@ -2067,10 +2623,23 @@ sealed class WinAppBarHelper : NativeWindow, IDisposable
                 registered = true;
             }
             Rectangle b = scr.Bounds;
-            abd.uEdge = ABE_LEFT;
-            abd.rc = new Native.RECT { Left = b.Left, Top = b.Top, Right = b.Left + widthPx, Bottom = b.Bottom };
+            abd.uEdge = edge;
+            if (edge == ABE_LEFT)
+                abd.rc = new Native.RECT { Left = b.Left, Top = b.Top, Right = b.Left + sizePx, Bottom = b.Bottom };
+            else if (edge == ABE_TOP)
+                abd.rc = new Native.RECT { Left = b.Left, Top = b.Top, Right = b.Right, Bottom = b.Top + sizePx };
+            else if (edge == ABE_RIGHT)
+                abd.rc = new Native.RECT { Left = b.Right - sizePx, Top = b.Top, Right = b.Right, Bottom = b.Bottom };
+            else
+                abd.rc = new Native.RECT { Left = b.Left, Top = b.Bottom - sizePx, Right = b.Right, Bottom = b.Bottom };
+
             SHAppBarMessage(ABM_QUERYPOS, ref abd);
-            abd.rc.Right = abd.rc.Left + widthPx;
+
+            if (edge == ABE_LEFT) abd.rc.Right = abd.rc.Left + sizePx;
+            else if (edge == ABE_TOP) abd.rc.Bottom = abd.rc.Top + sizePx;
+            else if (edge == ABE_RIGHT) abd.rc.Left = abd.rc.Right - sizePx;
+            else abd.rc.Top = abd.rc.Bottom - sizePx;
+
             SHAppBarMessage(ABM_SETPOS, ref abd);
         }
         catch { }

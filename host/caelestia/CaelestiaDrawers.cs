@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -38,6 +39,16 @@ interface ICaelestiaHostActions
     bool IsLowMode();
     bool IsAppBarEnabled();
     bool IsHideTaskbarEnabled();
+    bool GetHyprGaps();
+    void ToggleHyprGaps();
+    bool GetHyprAutoTile();
+    void ToggleHyprAutoTile();
+    int GetHyprOuterGap();
+    void StepHyprOuterGap(int delta);
+    int GetHyprInnerGap();
+    void StepHyprInnerGap(int delta);
+    string GetWsTransition();
+    void CycleWsTransition();
 }
 
 sealed class CaelestiaMediaSnapshot
@@ -198,8 +209,10 @@ sealed class CaelestiaDashboardDrawer : Border
     readonly Rectangle[] vizBars = new Rectangle[24];
     readonly float[] vizSmoothed = new float[24];
     double lastMediaDur;
+    float lastAudioPeak;
     string lastArtUrl = "";
     BitmapImage cachedArt;
+    CaelestiaBongoCat bongoCat;
 
     // Performance tab dynamic elements
     TextBlock lblPerfCpuVal, lblPerfCpuSub, lblPerfRamVal, lblPerfRamSub, lblPerfNetVal, lblPerfNetSub, lblPerfBattVal, lblPerfBattSub;
@@ -465,26 +478,27 @@ sealed class CaelestiaDashboardDrawer : Border
     {
         mediaPane.Width = 760;
         mediaPane.Height = 250;
-        var card = new Border { CornerRadius = new CornerRadius(26), Padding = new Thickness(20) };
+        var card = new Border { CornerRadius = new CornerRadius(26), Padding = new Thickness(18, 16, 14, 16) };
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(172) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(156) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(192) });
 
-        mediaTabCoverBd = new Border { Width = 152, Height = 152, CornerRadius = new CornerRadius(24), VerticalAlignment = VerticalAlignment.Center };
+        mediaTabCoverBd = new Border { Width = 146, Height = 146, CornerRadius = new CornerRadius(24), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(mediaTabCoverBd, 0);
         grid.Children.Add(mediaTabCoverBd);
 
-        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        lblMediaTabTitle = CaelestiaUiHelpers.MakeText("No Media Playing", 18, Brushes.White, FontWeights.Bold);
+        var center = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 12, 0) };
+        lblMediaTabTitle = CaelestiaUiHelpers.MakeText("No Media Playing", 17.5, Brushes.White, FontWeights.Bold);
         lblMediaTabArtist = CaelestiaUiHelpers.MakeText("Start Spotify, Chrome, or VLC", 13, Brushes.Gray, FontWeights.SemiBold);
         lblMediaTabAlbum = CaelestiaUiHelpers.MakeText("", 11.5, Brushes.Gray, FontWeights.Normal);
-        lblMediaTabAlbum.Margin = new Thickness(0, 2, 0, 12);
+        lblMediaTabAlbum.Margin = new Thickness(0, 2, 0, 10);
 
         // Live 24-bar WASAPI Audio Visualiser
-        var vizRow = new StackPanel { Orientation = Orientation.Horizontal, Height = 44, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 12) };
+        var vizRow = new UniformGrid { Rows = 1, Columns = 24, Height = 40, Margin = new Thickness(0, 0, 0, 10) };
         for (int i = 0; i < 24; i++)
         {
-            var r = new Rectangle { Width = 14, Height = 4, RadiusX = 4, RadiusY = 4, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Bottom };
+            var r = new Rectangle { Width = 9, Height = 4, RadiusX = 3.5, RadiusY = 3.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
             vizBars[i] = r;
             vizRow.Children.Add(r);
         }
@@ -509,22 +523,33 @@ sealed class CaelestiaDashboardDrawer : Border
         timeRow.Children.Add(lblMediaPos);
         timeRow.Children.Add(lblMediaDur);
 
-        var btns = new StackPanel { Orientation = Orientation.Horizontal };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var bPrev = MakeMiniBtn("prev", delegate { actions.MediaCommand("prev", 0); });
         var bPlay = MakeMediaPlayBtn(out mediaTabPlayBd, delegate { actions.MediaCommand("toggle", 0); });
         bPlay.Margin = new Thickness(10, 0, 10, 0);
         var bNext = MakeMiniBtn("next", delegate { actions.MediaCommand("next", 0); });
         btns.Children.Add(bPrev); btns.Children.Add(bPlay); btns.Children.Add(bNext);
 
-        right.Children.Add(lblMediaTabTitle);
-        right.Children.Add(lblMediaTabArtist);
-        right.Children.Add(lblMediaTabAlbum);
-        right.Children.Add(vizRow);
-        right.Children.Add(mediaSeekTrack);
-        right.Children.Add(timeRow);
-        right.Children.Add(btns);
-        Grid.SetColumn(right, 1);
-        grid.Children.Add(right);
+        center.Children.Add(lblMediaTabTitle);
+        center.Children.Add(lblMediaTabArtist);
+        center.Children.Add(lblMediaTabAlbum);
+        center.Children.Add(vizRow);
+        center.Children.Add(mediaSeekTrack);
+        center.Children.Add(timeRow);
+        center.Children.Add(btns);
+        Grid.SetColumn(center, 1);
+        grid.Children.Add(center);
+
+        bongoCat = new CaelestiaBongoCat
+        {
+            Width = 186,
+            Height = 152,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(bongoCat, 2);
+        grid.Children.Add(bongoCat);
+
         card.Child = grid;
         mediaPane.Children.Add(card);
     }
@@ -654,6 +679,8 @@ sealed class CaelestiaDashboardDrawer : Border
 
     public void UpdateVisualizer(float peak, bool playing)
     {
+        lastAudioPeak = peak;
+        if (bongoCat != null) bongoCat.FeedAudio(peak, playing);
         if (activeTab != 1 || Visibility != Visibility.Visible) return;
         double t = Environment.TickCount / 180.0;
         for (int i = 0; i < vizBars.Length; i++)
@@ -661,7 +688,7 @@ sealed class CaelestiaDashboardDrawer : Border
             float env = (float)(0.45 + 0.55 * Math.Abs(Math.Sin(t + i * 0.48)));
             float target = (playing || peak > 0.02f) ? Math.Min(1f, Math.Max(0.10f, peak * 1.45f * env + (playing ? 0.14f * env : 0f))) : 0.08f;
             vizSmoothed[i] = vizSmoothed[i] * 0.55f + target * 0.45f;
-            vizBars[i].Height = 4.0 + vizSmoothed[i] * 38.0;
+            vizBars[i].Height = 4.0 + vizSmoothed[i] * 34.0;
         }
     }
 
@@ -767,12 +794,13 @@ sealed class CaelestiaDashboardDrawer : Border
             dashMediaArc.Data = CaelestiaGeometry.CreateArc(64, 64, 58, -180, Math.Max(4.0, frac * 180.0));
             lblMediaPos.Text = CaelestiaUiHelpers.FormatDuration(media.PosSec);
             lblMediaDur.Text = CaelestiaUiHelpers.FormatDuration(media.DurSec);
-            double trackW = mediaSeekTrack.ActualWidth > 10 ? mediaSeekTrack.ActualWidth : 520;
+            double trackW = mediaSeekTrack.ActualWidth > 10 ? mediaSeekTrack.ActualWidth : 340;
             mediaSeekFill.Width = frac * trackW;
 
             string pIcon = media.Playing ? "pause" : "play";
             dashPlayBtnBd.Child = CaelestiaIcons.MakeIcon(pIcon, CaelestiaPalette.Brush(pal.OnPrimary), 16);
             mediaTabPlayBd.Child = CaelestiaIcons.MakeIcon(pIcon, CaelestiaPalette.Brush(pal.OnPrimary), 16);
+            if (bongoCat != null) bongoCat.FeedAudio(lastAudioPeak, media.Playing);
         }
     }
 
@@ -828,6 +856,7 @@ sealed class CaelestiaDashboardDrawer : Border
         mediaTabPlayBd.Background = CaelestiaPalette.Brush(p.Primary);
         for (int i = 0; i < vizBars.Length; i++)
             vizBars[i].Fill = CaelestiaPalette.Brush(i % 2 == 0 ? p.Primary : p.Tertiary, 0.85);
+        if (bongoCat != null) bongoCat.ApplyPalette(p);
 
         // Performance Tab
         for (int i = 0; i < perfPane.Children.Count; i++)
@@ -858,6 +887,11 @@ sealed class CaelestiaDashboardDrawer : Border
         lblPerfBattVal.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblPerfBattSub.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         battTankFill.Background = CaelestiaPalette.Brush(p.Success);
+    }
+
+    public void StopAnimations()
+    {
+        if (bongoCat != null) bongoCat.Stop();
     }
 }
 
@@ -1085,6 +1119,9 @@ sealed class CaelestiaLauncherDrawer : Border
                 { "awake", "Toggle Keep Awake (prevent sleep)", "coffee" },
                 { "snip", "Open Windows Snipping Tool", "snip" },
                 { "appbar", "Toggle Windows desktop space reserve", "layout" },
+                { "hypr", "Toggle Hyprland Gaps Mode", "layout" },
+                { "tile", "Toggle Hyprland Auto-Tile", "layout" },
+                { "wseffect", "Cycle workspace switch animation", "sparkles" },
                 { "reload", "Reload active wallpaper", "reboot" },
                 { "lock", "Lock workstation", "lock" },
                 { "sleep", "Suspend PC to sleep", "sleep" },
@@ -1245,6 +1282,9 @@ sealed class CaelestiaLauncherDrawer : Border
             else if (cmd == "awake") { bool next = !WinPowerActions.KeepAwakeActive; WinPowerActions.SetKeepAwake(next); actions.ShowToast("Keep Awake", next ? "Enabled" : "Disabled", "coffee"); }
             else if (cmd == "snip") WinPowerActions.OpenSnippingTool();
             else if (cmd == "appbar") actions.ToggleAppBar();
+            else if (cmd == "hypr") actions.ToggleHyprGaps();
+            else if (cmd == "tile") actions.ToggleHyprAutoTile();
+            else if (cmd == "wseffect") actions.CycleWsTransition();
             else if (cmd == "reload") actions.ReloadWallpaper();
             else if (cmd == "lock") WinPowerActions.Lock();
             else if (cmd == "sleep") WinPowerActions.Sleep();
@@ -1579,9 +1619,11 @@ sealed class CaelestiaUtilitiesDrawer : Border
     readonly WinPerformanceMonitor perf;
     CaelestiaPalette pal;
 
-    Border awakeCard, taskbarCard, wifiCard, captureCard, togglesCard;
-    Border awakePill, taskbarPill, wifiBadge, wifiIconHost;
-    TextBlock lblAwakeTitle, lblAwakeState, lblTaskbarTitle, lblTaskbarState;
+    Border awakeCard, taskbarCard, hyprCard, wifiCard, captureCard, togglesCard;
+    Border awakePill, taskbarPill, hyprPill, wifiBadge, wifiIconHost;
+    Border btnHyprTile, btnOutMinus, btnOutPlus, btnInMinus, btnInPlus, btnWsFx;
+    TextBlock lblAwakeTitle, lblAwakeState, lblTaskbarTitle, lblTaskbarState, lblHyprTitle, lblHyprState;
+    TextBlock lblHyprTile, lblOutGap, lblInGap, lblWsFx;
     TextBlock lblWifiTitle, lblWifiState, lblWifiBadge;
     readonly Border[] toggleBtns = new Border[8];
     readonly TextBlock[] toggleLabels = new TextBlock[8];
@@ -1646,6 +1688,63 @@ sealed class CaelestiaUtilitiesDrawer : Border
             actions.ToggleHideTaskbar();
             RefreshState();
         };
+
+        // 2b. Hyprland Gaps & Transitions Card
+        hyprCard = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10) };
+        var hyRoot = new StackPanel { Orientation = Orientation.Vertical };
+        var hyTop = new Grid { Cursor = Cursors.Hand };
+        hyTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        hyTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        hyTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var hyIcon = CaelestiaIcons.MakeIcon("layout", Brushes.White, 20);
+        hyIcon.Margin = new Thickness(0, 0, 10, 0);
+        var hyTxt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        lblHyprTitle = CaelestiaUiHelpers.MakeText("Hyprland Mode", 13, Brushes.White, FontWeights.SemiBold);
+        lblHyprState = CaelestiaUiHelpers.MakeText("Off · Standard windows", 11, Brushes.Gray, FontWeights.Normal);
+        hyTxt.Children.Add(lblHyprTitle); hyTxt.Children.Add(lblHyprState);
+        hyprPill = new Border { Width = 44, Height = 24, CornerRadius = new CornerRadius(12), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(hyIcon, 0); Grid.SetColumn(hyTxt, 1); Grid.SetColumn(hyprPill, 2);
+        hyTop.Children.Add(hyIcon); hyTop.Children.Add(hyTxt); hyTop.Children.Add(hyprPill);
+        hyTop.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            actions.ToggleHyprGaps();
+            RefreshState();
+        };
+
+        var hyControls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
+        btnHyprTile = MakeCompactChip("Tile", out lblHyprTile, delegate { actions.ToggleHyprAutoTile(); RefreshState(); });
+        btnHyprTile.ToolTip = "Auto-Tile Windows";
+        btnHyprTile.Margin = new Thickness(0, 0, 5, 0);
+
+        btnOutMinus = MakeMiniBtn("-", delegate { actions.StepHyprOuterGap(-4); RefreshState(); });
+        lblOutGap = CaelestiaUiHelpers.MakeText("O:14", 10.5, Brushes.White, FontWeights.SemiBold);
+        lblOutGap.VerticalAlignment = VerticalAlignment.Center;
+        lblOutGap.Margin = new Thickness(4, 0, 4, 0);
+        btnOutPlus = MakeMiniBtn("+", delegate { actions.StepHyprOuterGap(4); RefreshState(); });
+        btnOutPlus.Margin = new Thickness(0, 0, 6, 0);
+
+        btnInMinus = MakeMiniBtn("-", delegate { actions.StepHyprInnerGap(-2); RefreshState(); });
+        lblInGap = CaelestiaUiHelpers.MakeText("I:10", 10.5, Brushes.White, FontWeights.SemiBold);
+        lblInGap.VerticalAlignment = VerticalAlignment.Center;
+        lblInGap.Margin = new Thickness(4, 0, 4, 0);
+        btnInPlus = MakeMiniBtn("+", delegate { actions.StepHyprInnerGap(2); RefreshState(); });
+        btnInPlus.Margin = new Thickness(0, 0, 6, 0);
+
+        btnWsFx = MakeCompactChip("Slide", out lblWsFx, delegate { actions.CycleWsTransition(); RefreshState(); });
+        btnWsFx.ToolTip = "Workspace switch animation";
+
+        hyControls.Children.Add(btnHyprTile);
+        hyControls.Children.Add(btnOutMinus);
+        hyControls.Children.Add(lblOutGap);
+        hyControls.Children.Add(btnOutPlus);
+        hyControls.Children.Add(btnInMinus);
+        hyControls.Children.Add(lblInGap);
+        hyControls.Children.Add(btnInPlus);
+        hyControls.Children.Add(btnWsFx);
+        hyRoot.Children.Add(hyTop);
+        hyRoot.Children.Add(hyControls);
+        hyprCard.Child = hyRoot;
 
         // 3. Connected Wi-Fi / Network Card
         wifiCard = new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10), Cursor = Cursors.Hand };
@@ -1726,11 +1825,40 @@ sealed class CaelestiaUtilitiesDrawer : Border
 
         root.Children.Add(awakeCard);
         root.Children.Add(taskbarCard);
+        root.Children.Add(hyprCard);
         root.Children.Add(wifiCard);
         root.Children.Add(captureCard);
         root.Children.Add(togglesCard);
         Child = root;
         ApplyPalette(pal);
+    }
+
+    Border MakeCompactChip(string text, out TextBlock lbl, Action onClick)
+    {
+        lbl = CaelestiaUiHelpers.MakeText(text, 10.5, Brushes.White, FontWeights.SemiBold);
+        var bd = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 4, 7, 4), Cursor = Cursors.Hand, Child = lbl };
+        bd.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; onClick(); };
+        return bd;
+    }
+
+    Border MakeMiniBtn(string text, Action onClick)
+    {
+        var tx = CaelestiaUiHelpers.MakeText(text, 11, Brushes.White, FontWeights.Bold);
+        tx.HorizontalAlignment = HorizontalAlignment.Center;
+        tx.VerticalAlignment = VerticalAlignment.Center;
+        var bd = new Border { Width = 20, Height = 22, CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand, Child = tx };
+        bd.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; onClick(); };
+        return bd;
+    }
+
+    static string FormatWsFxShort(string id)
+    {
+        string k = (id ?? "slide").Trim().ToLowerInvariant();
+        if (k == "slidevert") return "Vert";
+        if (k == "zoom") return "Zoom";
+        if (k == "fade") return "Fade";
+        if (k == "off") return "Off";
+        return "Slide";
     }
 
     Border MakeActionTile(string icon, string label, Action onClick)
@@ -1781,6 +1909,21 @@ sealed class CaelestiaUtilitiesDrawer : Border
         bool tbHidden = actions.IsHideTaskbarEnabled();
         lblTaskbarState.Text = tbHidden ? "Hidden · Fullscreen Caelestia" : "Visible · Auto-restores on exit";
         taskbarPill.Background = CaelestiaPalette.Brush(tbHidden ? pal.Primary : pal.SurfaceContainerHighest);
+
+        bool hyOn = actions.GetHyprGaps();
+        bool hyTile = actions.GetHyprAutoTile();
+        int og = actions.GetHyprOuterGap();
+        int ig = actions.GetHyprInnerGap();
+        string fx = FormatWsFxShort(actions.GetWsTransition());
+        lblHyprState.Text = hyOn ? ("Outer " + og + "px · Inner " + ig + "px · " + fx) : ("Off · Effect: " + fx);
+        hyprPill.Background = CaelestiaPalette.Brush(hyOn ? pal.Primary : pal.SurfaceContainerHighest);
+        btnHyprTile.Background = CaelestiaPalette.Brush(hyTile ? pal.PrimaryContainer : pal.SurfaceContainerHigh);
+        lblHyprTile.Foreground = CaelestiaPalette.Brush(hyTile ? pal.OnPrimaryContainer : pal.OnSurfaceVariant);
+        lblOutGap.Text = "O:" + og;
+        lblInGap.Text = "I:" + ig;
+        lblWsFx.Text = fx;
+        btnWsFx.Background = CaelestiaPalette.Brush(fx != "Off" ? pal.SecondaryContainer : pal.SurfaceContainerHigh);
+        lblWsFx.Foreground = CaelestiaPalette.Brush(fx != "Off" ? pal.OnSurface : pal.OnSurfaceVariant);
 
         if (perf != null && wifiIconHost != null)
         {
@@ -1835,6 +1978,7 @@ sealed class CaelestiaUtilitiesDrawer : Border
         Background = CaelestiaPalette.Brush(p.Surface);
         awakeCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         taskbarCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
+        hyprCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         wifiCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         captureCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
         togglesCard.Background = CaelestiaPalette.Brush(p.SurfaceContainer);
@@ -1842,6 +1986,17 @@ sealed class CaelestiaUtilitiesDrawer : Border
         lblAwakeState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         lblTaskbarTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblTaskbarState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
+        lblHyprTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
+        lblHyprState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
+        lblOutGap.Foreground = CaelestiaPalette.Brush(p.OnSurface);
+        lblInGap.Foreground = CaelestiaPalette.Brush(p.OnSurface);
+        Border[] miniBtns = { btnOutMinus, btnOutPlus, btnInMinus, btnInPlus };
+        for (int i = 0; i < miniBtns.Length; i++)
+        {
+            miniBtns[i].Background = CaelestiaPalette.Brush(p.SurfaceContainerHigh);
+            var tx = miniBtns[i].Child as TextBlock;
+            if (tx != null) tx.Foreground = CaelestiaPalette.Brush(p.OnSurface);
+        }
         lblWifiTitle.Foreground = CaelestiaPalette.Brush(p.OnSurface);
         lblWifiState.Foreground = CaelestiaPalette.Brush(p.OnSurfaceVariant);
         if (captureCard.Child is Grid)
